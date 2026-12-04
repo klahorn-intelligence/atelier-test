@@ -1,0 +1,17 @@
+name: ci
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Construction
+        run: bash scripts/build.sh
+        env:
+          GITHUB_SHA: ${{ github.event.pull_request.head.sha }}
+      - name: Tests sur le paquet construit
+        run: node tests/page.test.mjs
