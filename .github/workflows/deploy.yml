@@ -14,14 +14,14 @@ jobs:
   build-test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Construction unique
         run: bash scripts/build.sh
       - name: Tests sur le paquet construit
         run: node tests/page.test.mjs
-      - uses: actions/configure-pages@v5
+      - uses: actions/configure-pages@v6
       - name: Paquet testé = paquet publié
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: dist
   deploy:
@@ -34,12 +34,12 @@ jobs:
       page_url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
   verify-live:
     needs: deploy
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Reconstruction identique pour comparer
         run: bash scripts/build.sh
       - name: Contrôle de la version en ligne
