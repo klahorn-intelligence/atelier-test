@@ -32,6 +32,9 @@
     h2 { font-size: 1.25rem; margin: 1.5rem 0 .75rem; }
     p { margin: .5rem 0; }
     .grille { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); }
+    .sans-puce { list-style: none; margin: 0; padding: 0; }
+    .sans-puce > li { display: flex; }
+    .sans-puce > li > a { flex: 1; }
     .grille-2 { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); }
     .carte { background: var(--surface); border: 1px solid var(--bordure); border-radius: var(--rayon); padding: 1rem; }
     .cible { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: var(--cible); min-width: var(--cible); padding: .5rem 1rem; border-radius: var(--rayon); font-size: 1rem; font-weight: 600; text-decoration: none; cursor: pointer; border: 2px solid var(--accent); background: var(--surface); color: var(--texte); }
@@ -314,8 +317,9 @@
     var tete = parts[0] || 'accueil';
     var espace = ESPACES.filter(function (e) { return e.id === tete; })[0];
     if (espace && parts.length === 1) return { ecran: espace.id, titre: espace.titre, retour: '#/accueil' };
-    if (tete === 'contacts' && parts.length === 2) return { ecran: 'fiche', id: parts[1], titre: 'Fiche', retour: '#/contacts' };
     var pastille = PASTILLES.filter(function (x) { return x.id === tete; })[0];
+    // Fiche ouverte depuis une liste : #/<liste d'origine>/<id>. Le Retour ramène à cette liste (contexte d'origine).
+    if ((espace || pastille) && parts.length === 2) return { ecran: 'fiche', id: parts[1], titre: 'Fiche', retour: '#/' + tete, origine: tete };
     if (pastille && parts.length === 1) return { ecran: 'pastille', id: pastille.id, titre: pastille.titre, retour: '#/accueil' };
     return { ecran: 'accueil', titre: 'Aujourd\'hui', retour: null };
   }
@@ -342,6 +346,9 @@
   function chf(n) { return n.toLocaleString('fr-CH') + ' CHF'; }
   function date(iso) { if (!iso) return '—'; var p = iso.split('-'); return p[2] + '.' + p[1] + '.' + p[0]; }
 
+  // Liste d'origine de l'écran affiché : les fiches ouvertes depuis cette liste y reviennent par Retour.
+  var origine = 'contacts';
+
   // Composants
   var C = {
     retour: function (href) { return href ? '<p><a class="cible" href="' + href + '">← Retour</a></p>' : ''; },
@@ -350,7 +357,7 @@
     aVenir: function (fonction, module) { return '<p class="a-venir"><strong>À venir (' + esc(module) + ') :</strong> ' + esc(fonction) + '</p>'; },
     etiquette: function (t, alerte) { return '<span class="etiquette' + (alerte ? ' alerte' : '') + '">' + esc(t) + '</span>'; },
     roles: function (p) { return p.roles.map(function (r) { return C.etiquette(M.LIBELLES_ROLES[r]); }).join(''); },
-    lienPersonne: function (p, extra) { return '<li><a class="cible large" href="#/contacts/' + esc(p.id) + '"><span>' + esc(p.nom) + (extra ? '<br><span class="doux">' + extra + '</span>' : '') + '</span><span aria-hidden="true">›</span></a></li>'; },
+    lienPersonne: function (p, extra) { return '<li><a class="cible large" href="#/' + esc(origine) + '/' + esc(p.id) + '"><span>' + esc(p.nom) + (extra ? '<br><span class="doux">' + extra + '</span>' : '') + '</span><span aria-hidden="true">›</span></a></li>'; },
     liste: function (items, siVide) { return items.length ? '<ul class="liste">' + items.join('') + '</ul>' : C.vide(siVide); }
   };
 
@@ -366,10 +373,10 @@
     accueil: function () {
       var n = M.pastilles(modele);
       var h = C.titre('Aujourd\'hui') + '<p class="doux">Votre assistant — ' + esc(date(modele.aujourdHui)) + '</p>';
-      h += '<div class="grille-2" role="list" aria-label="Pastilles du jour">' + M.PASTILLES.map(function (p) {
+      h += '<ul class="grille-2 sans-puce" aria-label="Pastilles du jour">' + M.PASTILLES.map(function (p) {
         var retard = p.cle === 'aRappeler' && n.enRetard > 0;
-        return '<a role="listitem" class="pastille' + (retard ? ' en-retard' : '') + '" href="#/' + p.id + '"><span class="nombre">' + n[p.cle] + '</span><span>' + esc(p.titre) + '</span>' + (retard ? '<span class="retard">dont ' + n.enRetard + ' en retard</span>' : '') + '</a>';
-      }).join('') + '</div>';
+        return '<li><a class="pastille' + (retard ? ' en-retard' : '') + '" href="#/' + p.id + '"><span class="nombre">' + n[p.cle] + '</span><span>' + esc(p.titre) + '</span>' + (retard ? '<span class="retard">dont ' + n.enRetard + ' en retard</span>' : '') + '</a></li>';
+      }).join('') + '</ul>';
       h += '<h2>Mes espaces</h2><div class="grille">' + M.ESPACES.map(function (e) {
         return '<a class="cible large principale" href="#/' + e.id + '"><span>' + esc(e.titre) + '</span><span aria-hidden="true">›</span></a>';
       }).join('') + '</div>';
@@ -442,6 +449,7 @@
 
   function rendre() {
     var r = M.resoudreRoute(location.hash);
+    origine = r.ecran === 'pastille' ? r.id : (r.ecran === 'fiche' ? (r.origine || 'contacts') : r.ecran);
     var cible = document.getElementById('ecran');
     cible.innerHTML = ecrans[r.ecran](r);
     var champ = document.getElementById('q');
