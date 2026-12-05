@@ -5,20 +5,455 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Atelier — page de test</title>
   <style>
-    body { margin: 0; font-family: system-ui, sans-serif; background: #f7f5f0; color: #1e1b16; }
-    main { max-width: 40rem; margin: 0 auto; padding: 3rem 1.25rem; }
-    h1 { font-size: 1.75rem; margin: 0 0 1rem; }
-    p { line-height: 1.6; }
-    footer { max-width: 40rem; margin: 0 auto; padding: 1rem 1.25rem 2rem; font-size: .85rem; color: #4a453d; }
-    code { font-size: .85rem; }
+    /* Mission M0 — socle technique. Thème ivoire / champagne. Mobile d'abord, sans requête média. */
+    :root {
+      --fond: #FAF7F0;
+      --surface: #FFFFFF;
+      --champagne: #F1E9D8;
+      --texte: #1E1B16;
+      --texte-doux: #4A453D;
+      --accent: #8C6D35;
+      --sur-accent: #FFFFFF;
+      --alerte: #9B2C2C;
+      --sur-alerte: #FFFFFF;
+      --bordure: #D9CDB4;
+      --cible: 44px;
+      --rayon: 14px;
+    }
+    * { box-sizing: border-box; }
+    html { font-size: 100%; }
+    body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 1rem; line-height: 1.5; background: var(--fond); color: var(--texte); }
+    .cadre { max-width: 64rem; margin: 0 auto; padding: 1rem; }
+    .bandeau-fictif { background: var(--champagne); color: var(--texte); border: 1px solid var(--bordure); border-radius: var(--rayon); padding: .5rem 1rem; font-size: 1rem; font-weight: 600; }
+    header.entete { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; padding: .5rem 0 1rem; }
+    .marque { font-size: 1.5rem; font-weight: 700; margin: 0; }
+    h1 { font-size: 1.5rem; margin: .5rem 0 1rem; }
+    h1:focus { outline: none; }
+    h2 { font-size: 1.25rem; margin: 1.5rem 0 .75rem; }
+    p { margin: .5rem 0; }
+    .grille { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); }
+    .grille-2 { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); }
+    .carte { background: var(--surface); border: 1px solid var(--bordure); border-radius: var(--rayon); padding: 1rem; }
+    .cible { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: var(--cible); min-width: var(--cible); padding: .5rem 1rem; border-radius: var(--rayon); font-size: 1rem; font-weight: 600; text-decoration: none; cursor: pointer; border: 2px solid var(--accent); background: var(--surface); color: var(--texte); }
+    .cible.principale { background: var(--accent); color: var(--sur-accent); }
+    .cible.large { display: flex; width: 100%; justify-content: space-between; text-align: left; min-height: 4rem; }
+    .pastille { display: flex; flex-direction: column; align-items: flex-start; gap: .25rem; min-height: 5.5rem; padding: 1rem; border-radius: var(--rayon); border: 2px solid var(--accent); background: var(--surface); color: var(--texte); text-decoration: none; font-size: 1rem; font-weight: 600; }
+    .pastille .nombre { font-size: 2rem; line-height: 1; color: var(--accent); font-weight: 700; }
+    .pastille.en-retard { border-color: var(--alerte); }
+    .pastille.en-retard .nombre { color: var(--alerte); }
+    .retard { color: var(--alerte); font-weight: 700; }
+    .etiquette { display: inline-block; font-size: 1rem; padding: .125rem .5rem; border-radius: 999px; background: var(--champagne); color: var(--texte); border: 1px solid var(--bordure); margin: .125rem .25rem .125rem 0; }
+    .etiquette.alerte { background: var(--alerte); color: var(--sur-alerte); border-color: var(--alerte); }
+    .doux { color: var(--texte-doux); }
+    .liste { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
+    .vide { background: var(--champagne); border: 1px dashed var(--accent); border-radius: var(--rayon); padding: 1rem; color: var(--texte); }
+    .a-venir { background: var(--champagne); border-left: 6px solid var(--accent); border-radius: var(--rayon); padding: 1rem; }
+    .barre { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; margin-bottom: .5rem; }
+    label { display: block; font-weight: 600; margin-bottom: .25rem; }
+    input[type="search"] { width: 100%; min-height: var(--cible); font-size: 1rem; padding: .5rem .75rem; border: 2px solid var(--bordure); border-radius: var(--rayon); background: var(--surface); color: var(--texte); }
+    a:focus-visible, button:focus-visible, input:focus-visible { outline: 3px solid var(--texte); outline-offset: 3px; }
+    dl { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: .25rem .75rem; }
+    dt { font-weight: 600; }
+    dd { margin: 0; }
+    footer { max-width: 64rem; margin: 0 auto; padding: 1rem 1rem 2rem; font-size: 1rem; color: var(--texte-doux); }
+    code { font-size: 1rem; word-break: break-all; }
   </style>
 </head>
 <body>
-  <main>
-    <h1>Atelier — page de test</h1>
-    <p>Cette page sert uniquement à vérifier une chaîne de travail : modification, tests, publication et retour arrière.</p>
-    <p data-version="v1">Version de contenu : v1.</p>
-  </main>
+  <div class="cadre">
+    <p class="bandeau-fictif" role="note">Démonstration — toutes les données sont FICTIVES. Aucune donnée n'est enregistrée ni envoyée.</p>
+    <header class="entete">
+      <p class="marque">Agence Démo</p>
+      <a class="cible" href="#/accueil">Accueil</a>
+    </header>
+    <main id="ecran" tabindex="-1">
+      <h1>Atelier — page de test</h1>
+      <p>Cette page nécessite JavaScript pour afficher la démonstration.</p>
+    </main>
+  </div>
   <footer>Commit publié : <code id="sha">__SHA__</code></footer>
+
+  <!-- Jeu de données FICTIF (aucune donnée réelle). Les dates sont des décalages en jours par rapport au jour d'affichage. -->
+  <script id="donnees-fictives" type="application/json">
+{
+  "marque": "FICTIF",
+  "description": "Jeu de démonstration fictif — Agence Démo — commune imaginaire de Valfleurie",
+  "personnes": [
+    { "id": "p1", "nom": "Alice Fictif", "telephone": "000 000 00 01", "accordContact": true, "accordDepuis": -1, "roles": ["acquereur"], "provenance": "Site (simulation)", "premierContact": 0, "dernierContact": 0, "etat": "active", "etape": "Nouvelle demande" },
+    { "id": "p2", "nom": "Bernard Exemple", "telephone": "000 000 00 02", "accordContact": true, "accordDepuis": -40, "roles": ["acquereur"], "provenance": "Recommandation", "premierContact": -40, "dernierContact": -2, "etat": "active", "etape": "À rappeler" },
+    { "id": "p3", "nom": "Claire Démo", "telephone": "000 000 00 03", "accordContact": true, "accordDepuis": -60, "roles": ["acquereur", "proprietaire"], "provenance": "Vitrine", "premierContact": -60, "dernierContact": -5, "etat": "active", "etape": "Visite prévue", "etapeVendeur": "Mandat signé" },
+    { "id": "p4", "nom": "David Essai", "telephone": "000 000 00 04", "accordContact": true, "accordDepuis": -90, "roles": ["proprietaire"], "provenance": "Téléphone", "premierContact": -90, "dernierContact": -10, "etat": "active", "etapeVendeur": "En vente" },
+    { "id": "p5", "nom": "Emma Testa", "telephone": "000 000 00 05", "accordContact": true, "accordDepuis": -200, "roles": ["acquereur"], "provenance": "Salon", "premierContact": -200, "dernierContact": -120, "etat": "active", "etape": "Premier contact" },
+    { "id": "p6", "nom": "François Modèle", "telephone": "000 000 00 06", "accordContact": false, "accordDepuis": null, "roles": ["acquereur"], "provenance": "Site (simulation)", "premierContact": -15, "dernierContact": -15, "etat": "active", "etape": "Premier contact" },
+    { "id": "p7", "nom": "Gaëlle Fictive", "telephone": "000 000 00 07", "accordContact": false, "accordDepuis": null, "roles": ["acquereur"], "provenance": "Site (simulation)", "premierContact": -30, "dernierContact": -30, "etat": "active", "etape": "Ne donne pas suite", "demandeSuppression": true }
+  ],
+  "recherches": [
+    { "id": "r1", "personne": "p1", "etat": "active", "horizon": "3 mois", "financement": "Accord de principe", "indispensables": { "type": "Appartement", "communes": ["Valfleurie"], "budgetMax": 900000, "piecesMin": 4, "surfaceMin": 90 }, "preferences": ["Balcon", "Calme", "Vue"] },
+    { "id": "r2", "personne": "p2", "etat": "active", "horizon": "6 mois", "financement": "En cours", "indispensables": { "type": "Maison", "communes": ["Valfleurie", "Mont-Fictif"], "budgetMax": 1200000, "piecesMin": 5, "surfaceMin": 140 }, "preferences": ["Jardin", "Garage"] },
+    { "id": "r3", "personne": "p3", "etat": "active", "horizon": "12 mois", "financement": "Vente préalable", "indispensables": { "type": "Appartement", "communes": ["Valfleurie"], "budgetMax": 800000, "piecesMin": 3, "surfaceMin": 70 }, "preferences": ["Ascenseur"] },
+    { "id": "r4", "personne": "p5", "etat": "en pause", "horizon": "Non défini", "financement": "Non précisé", "indispensables": { "type": "Appartement", "communes": ["Mont-Fictif"], "budgetMax": 600000, "piecesMin": 3, "surfaceMin": 60 }, "preferences": ["Balcon"] },
+    { "id": "r5", "personne": "p6", "etat": "active", "horizon": "Non défini", "financement": "Non précisé", "indispensables": { "type": "Maison", "communes": [], "budgetMax": 950000, "piecesMin": 4, "surfaceMin": 110 }, "preferences": [] }
+  ],
+  "biens": [
+    { "id": "b1", "titre": "Appartement 4,5 pièces lumineux", "type": "Appartement", "commune": "Valfleurie", "adresse": "Rue des Exemples 1 (FICTIF)", "prix": 850000, "pieces": 4.5, "surface": 105, "etatAnnonce": "En ligne", "proprietaire": "p4", "notesPersonnelles": "Note interne fictive — ne sort jamais." },
+    { "id": "b2", "titre": "Maison familiale avec jardin", "type": "Maison", "commune": "Valfleurie", "adresse": "Chemin du Modèle 2 (FICTIF)", "prix": 1150000, "pieces": 6.5, "surface": 160, "etatAnnonce": "En ligne", "proprietaire": "p3", "notesPersonnelles": "" },
+    { "id": "b3", "titre": "Studio rénové", "type": "Appartement", "commune": "Mont-Fictif", "adresse": "Place de l'Essai 3 (FICTIF)", "prix": 320000, "pieces": 1, "surface": 32, "etatAnnonce": "En préparation", "proprietaire": "p4", "notesPersonnelles": "" }
+  ],
+  "mandats": [
+    { "id": "m1", "bien": "b1", "proprietaire": "p4", "type": "Exclusif", "prix": 850000, "honoraires": 25500, "signature": -150, "fin": 20, "etat": "Signé" },
+    { "id": "m2", "bien": "b2", "proprietaire": "p3", "type": "Simple", "prix": 1150000, "honoraires": 34500, "signature": -30, "fin": 150, "etat": "Signé" },
+    { "id": "m3", "bien": "b3", "proprietaire": "p4", "type": "Simple", "prix": 320000, "honoraires": 9600, "signature": null, "fin": null, "etat": "En préparation" }
+  ],
+  "contacts": [
+    { "id": "k1", "type": "Nouvelle demande", "personne": "p1", "bien": "b1", "date": 0, "resultat": null, "rappel": 0, "note": "Demande reçue du site (simulation)." },
+    { "id": "k2", "type": "Appel", "personne": "p2", "bien": "b2", "date": -4, "resultat": "Message laissé", "rappel": -2, "note": "Rappeler pour la seconde visite." },
+    { "id": "k3", "type": "Appel", "personne": "p3", "bien": null, "date": -5, "resultat": "A répondu", "rappel": 0, "note": "Faire le point sur sa recherche." },
+    { "id": "k4", "type": "Visite", "personne": "p2", "bien": "b2", "date": 0, "heure": "14:30", "resultat": "Visite fixée", "rappel": null, "note": "Seconde visite." },
+    { "id": "k5", "type": "Appel", "personne": "p6", "bien": null, "date": -15, "resultat": "Pas de réponse", "rappel": 3, "note": "Pas d'accord pour être appelé : écrire." },
+    { "id": "k6", "type": "Visite", "personne": "p3", "bien": "b1", "date": 2, "heure": "10:00", "resultat": "Visite fixée", "rappel": null, "note": "" },
+    { "id": "k7", "type": "Appel", "personne": "p5", "bien": null, "date": -120, "resultat": "A répondu", "rappel": null, "note": "Recherche mise en pause." },
+    { "id": "k8", "type": "Offre", "personne": "p2", "bien": "b2", "date": -8, "resultat": "Offre reçue", "rappel": null, "note": "" }
+  ],
+  "offres": [
+    { "id": "o1", "bien": "b2", "acquereur": "p2", "montant": 1050000, "conditions": "Sous réserve de financement", "date": -8, "issue": "Refusée" },
+    { "id": "o2", "bien": "b1", "acquereur": "p3", "montant": 830000, "conditions": "Sans condition", "date": -1, "issue": "Acceptée" }
+  ],
+  "reglages": { "toleranceBudget": 0.05, "joursReactivation": 90, "joursEcheanceMandat": 30 }
+}
+  </script>
+
+  <!-- MODÈLE : aucune référence à l'écran (pas de document, pas de DOM). Réutilisable par les modules suivants et par les tests. -->
+  <script id="modele">
+(function (racine) {
+  'use strict';
+  var ROLES = ['acquereur', 'proprietaire'];
+  var LIBELLES_ROLES = { acquereur: 'Acquéreur', proprietaire: 'Propriétaire vendeur' };
+
+  function decaler(aujourdHui, jours) {
+    if (jours === null || jours === undefined) return null;
+    var d = new Date(aujourdHui + 'T12:00:00Z');
+    d.setUTCDate(d.getUTCDate() + jours);
+    return d.toISOString().slice(0, 10);
+  }
+  function jourLocal(date) {
+    var d = date || new Date();
+    var m = String(d.getMonth() + 1).padStart(2, '0');
+    var j = String(d.getDate()).padStart(2, '0');
+    return d.getFullYear() + '-' + m + '-' + j;
+  }
+  function ecartJours(a, b) {
+    return Math.round((new Date(b + 'T12:00:00Z') - new Date(a + 'T12:00:00Z')) / 86400000);
+  }
+  function normaliser(texte) {
+    return String(texte || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+  }
+  function chiffres(texte) { return String(texte || '').replace(/\D/g, ''); }
+
+  function creer(jeu, aujourdHui) {
+    var jour = aujourdHui || jourLocal();
+    var d = function (x) { return decaler(jour, x); };
+    var m = {
+      marque: jeu.marque,
+      aujourdHui: jour,
+      reglages: Object.assign({}, jeu.reglages),
+      personnes: jeu.personnes.map(function (p) { return Object.assign({}, p, { accordDepuis: d(p.accordDepuis), premierContact: d(p.premierContact), dernierContact: d(p.dernierContact), roles: p.roles.slice() }); }),
+      recherches: jeu.recherches.map(function (r) { return Object.assign({}, r, { indispensables: Object.assign({}, r.indispensables), preferences: r.preferences.slice() }); }),
+      biens: jeu.biens.map(function (b) { return Object.assign({}, b); }),
+      mandats: jeu.mandats.map(function (x) { return Object.assign({}, x, { signature: d(x.signature), fin: d(x.fin) }); }),
+      contacts: jeu.contacts.map(function (c) { return Object.assign({}, c, { date: d(c.date), rappel: d(c.rappel) }); }),
+      offres: jeu.offres.map(function (o) { return Object.assign({}, o, { date: d(o.date) }); })
+    };
+    m.index = {};
+    ['personnes', 'recherches', 'biens', 'mandats', 'contacts', 'offres'].forEach(function (col) {
+      m.index[col] = {};
+      m[col].forEach(function (o) { m.index[col][o.id] = o; });
+    });
+    return m;
+  }
+
+  function verifierRelations(m) {
+    var erreurs = [];
+    var P = m.index.personnes, B = m.index.biens;
+    var a = function (cond, msg) { if (!cond) erreurs.push(msg); };
+    var ids = {};
+    ['personnes', 'recherches', 'biens', 'mandats', 'contacts', 'offres'].forEach(function (col) {
+      m[col].forEach(function (o) { a(!ids[o.id], 'identifiant en double : ' + o.id); ids[o.id] = true; });
+    });
+    m.personnes.forEach(function (p) {
+      a(p.roles.length > 0, p.id + ' sans rôle');
+      p.roles.forEach(function (r) { a(ROLES.indexOf(r) >= 0, p.id + ' rôle inconnu ' + r); });
+    });
+    m.recherches.forEach(function (r) {
+      a(P[r.personne], r.id + ' : personne absente');
+      a(P[r.personne] && P[r.personne].roles.indexOf('acquereur') >= 0, r.id + ' : la personne n\'est pas acquéreur');
+      a(r.indispensables && typeof r.indispensables.budgetMax === 'number', r.id + ' : budget maximal manquant');
+      a(Array.isArray(r.preferences), r.id + ' : préférences manquantes');
+    });
+    m.biens.forEach(function (b) {
+      a(P[b.proprietaire], b.id + ' : propriétaire absent');
+      a(P[b.proprietaire] && P[b.proprietaire].roles.indexOf('proprietaire') >= 0, b.id + ' : le propriétaire n\'a pas le rôle propriétaire');
+      a(b.prix > 0 && b.surface > 0, b.id + ' : prix ou surface invalide');
+    });
+    m.mandats.forEach(function (x) {
+      a(B[x.bien], x.id + ' : bien absent');
+      a(P[x.proprietaire], x.id + ' : propriétaire absent');
+      a(B[x.bien] && B[x.bien].proprietaire === x.proprietaire, x.id + ' : propriétaire différent de celui du bien');
+    });
+    m.contacts.forEach(function (c) {
+      a(P[c.personne], c.id + ' : personne absente');
+      a(c.bien === null || B[c.bien], c.id + ' : bien absent');
+    });
+    m.offres.forEach(function (o) {
+      a(B[o.bien], o.id + ' : bien absent');
+      a(P[o.acquereur] && P[o.acquereur].roles.indexOf('acquereur') >= 0, o.id + ' : acquéreur absent ou sans rôle acquéreur');
+    });
+    return erreurs;
+  }
+
+  function doublons(m) {
+    var vus = {}, paires = {};
+    m.personnes.forEach(function (p) {
+      [['nom', normaliser(p.nom)], ['telephone', chiffres(p.telephone)]].forEach(function (c) {
+        if (!c[1]) return;
+        var cle = c[0] + ':' + c[1];
+        if (vus[cle]) {
+          var k = vus[cle] + '|' + p.id;
+          paires[k] = paires[k] || { personnes: [vus[cle], p.id], champs: [] };
+          paires[k].champs.push(c[0]);
+        } else vus[cle] = p.id;
+      });
+    });
+    return Object.keys(paires).map(function (k) { return paires[k]; });
+  }
+
+  function personneVisible(p) { return p.etat === 'active' && !p.demandeSuppression; }
+
+  function rappels(m) {
+    var j = m.aujourdHui;
+    var liste = m.contacts.filter(function (c) { return c.rappel && personneVisible(m.index.personnes[c.personne]); }).map(function (c) {
+      var ecart = ecartJours(j, c.rappel);
+      return { contact: c, personne: m.index.personnes[c.personne], date: c.rappel, groupe: ecart < 0 ? 'retard' : (ecart === 0 ? 'jour' : 'avenir') };
+    });
+    var ordre = { retard: 0, jour: 1, avenir: 2 };
+    liste.sort(function (x, y) { return ordre[x.groupe] - ordre[y.groupe] || (x.date < y.date ? -1 : x.date > y.date ? 1 : 0); });
+    return liste;
+  }
+  function agenda(m) {
+    return m.contacts.filter(function (c) { return c.type === 'Visite' && c.date >= m.aujourdHui; })
+      .sort(function (x, y) { return (x.date + (x.heure || '')) < (y.date + (y.heure || '')) ? -1 : 1; })
+      .map(function (c) { return { contact: c, personne: m.index.personnes[c.personne], bien: c.bien ? m.index.biens[c.bien] : null }; });
+  }
+  function nouvellesDemandes(m) {
+    return m.personnes.filter(function (p) { return personneVisible(p) && p.etape === 'Nouvelle demande'; });
+  }
+  // Signaux simples (socle M0). Le calcul complet des opportunités (REF-09) relève du module 3.
+  function signaux(m) {
+    var r = m.reglages, res = [];
+    m.mandats.forEach(function (x) {
+      if (x.etat === 'Signé' && x.fin) {
+        var e = ecartJours(m.aujourdHui, x.fin);
+        if (e >= 0 && e <= r.joursEcheanceMandat) res.push({ sorte: 'mandat', texte: 'Mandat bientôt échu (' + e + ' jours)', mandat: x, bien: m.index.biens[x.bien] });
+      }
+    });
+    m.personnes.forEach(function (p) {
+      if (!personneVisible(p) || p.roles.indexOf('acquereur') < 0 || !p.dernierContact) return;
+      var e = ecartJours(p.dernierContact, m.aujourdHui);
+      var active = m.recherches.some(function (rc) { return rc.personne === p.id && (rc.etat === 'active' || rc.etat === 'en pause'); });
+      if (active && e >= r.joursReactivation) res.push({ sorte: 'reprise', texte: 'Ancien contact à reprendre (' + e + ' jours sans contact)', personne: p });
+    });
+    return res;
+  }
+  function pastilles(m) {
+    var rp = rappels(m);
+    return {
+      nouvellesDemandes: nouvellesDemandes(m).length,
+      aRappeler: rp.filter(function (x) { return x.groupe !== 'avenir'; }).length,
+      enRetard: rp.filter(function (x) { return x.groupe === 'retard'; }).length,
+      visitesDuJour: agenda(m).filter(function (x) { return x.contact.date === m.aujourdHui; }).length,
+      opportunites: signaux(m).length
+    };
+  }
+  function rechercher(m, requete) {
+    var q = normaliser(requete), n = chiffres(requete);
+    return m.personnes.filter(personneVisible).filter(function (p) {
+      if (!q) return true;
+      return normaliser(p.nom).indexOf(q) >= 0 || (n.length >= 3 && chiffres(p.telephone).indexOf(n) >= 0);
+    });
+  }
+  function fiche(m, id) {
+    var p = m.index.personnes[id];
+    if (!p || !personneVisible(p)) return null;
+    return {
+      personne: p,
+      recherches: m.recherches.filter(function (r) { return r.personne === id; }),
+      biens: m.biens.filter(function (b) { return b.proprietaire === id; }),
+      mandats: m.mandats.filter(function (x) { return x.proprietaire === id; }),
+      contacts: m.contacts.filter(function (c) { return c.personne === id; }).sort(function (x, y) { return x.date < y.date ? 1 : -1; }),
+      offres: m.offres.filter(function (o) { return o.acquereur === id; })
+    };
+  }
+  function mandatDuBien(m, idBien) {
+    return m.mandats.filter(function (x) { return x.bien === idBien; })[0] || null;
+  }
+
+  // Navigation : table des écrans, indépendante de l'affichage.
+  var ESPACES = [
+    { id: 'rappels', titre: 'Rappels et agenda', module: 'M1' },
+    { id: 'contacts', titre: 'Contacts rapides', module: 'M2' },
+    { id: 'publication', titre: 'Publication', module: 'M4' },
+    { id: 'site', titre: 'Site Internet', module: 'M5' }
+  ];
+  var PASTILLES = [
+    { id: 'nouvelles-demandes', titre: 'Nouvelles demandes', cle: 'nouvellesDemandes' },
+    { id: 'a-rappeler', titre: 'À rappeler aujourd\'hui', cle: 'aRappeler' },
+    { id: 'visites-du-jour', titre: 'Visites du jour', cle: 'visitesDuJour' },
+    { id: 'opportunites', titre: 'Opportunités', cle: 'opportunites' }
+  ];
+  function resoudreRoute(hash) {
+    var parts = String(hash || '').replace(/^#\/?/, '').split('/').filter(Boolean);
+    var tete = parts[0] || 'accueil';
+    var espace = ESPACES.filter(function (e) { return e.id === tete; })[0];
+    if (espace && parts.length === 1) return { ecran: espace.id, titre: espace.titre, retour: '#/accueil' };
+    if (tete === 'contacts' && parts.length === 2) return { ecran: 'fiche', id: parts[1], titre: 'Fiche', retour: '#/contacts' };
+    var pastille = PASTILLES.filter(function (x) { return x.id === tete; })[0];
+    if (pastille && parts.length === 1) return { ecran: 'pastille', id: pastille.id, titre: pastille.titre, retour: '#/accueil' };
+    return { ecran: 'accueil', titre: 'Aujourd\'hui', retour: null };
+  }
+
+  racine.Modele = {
+    ROLES: ROLES, LIBELLES_ROLES: LIBELLES_ROLES, ESPACES: ESPACES, PASTILLES: PASTILLES,
+    creer: creer, verifierRelations: verifierRelations, doublons: doublons, normaliser: normaliser,
+    rappels: rappels, agenda: agenda, nouvellesDemandes: nouvellesDemandes, signaux: signaux, pastilles: pastilles,
+    rechercher: rechercher, fiche: fiche, mandatDuBien: mandatDuBien, resoudreRoute: resoudreRoute,
+    jourLocal: jourLocal, ecartJours: ecartJours
+  };
+})(typeof window !== 'undefined' ? window : globalThis);
+  </script>
+
+  <!-- ÉCRANS : composants visuels réutilisables et affichage. Lisent le modèle, ne le modifient pas. -->
+  <script id="ecrans">
+(function () {
+  'use strict';
+  var M = window.Modele;
+  var jeu = JSON.parse(document.getElementById('donnees-fictives').textContent);
+  var modele = M.creer(jeu, M.jourLocal());
+
+  function esc(t) { return String(t === null || t === undefined ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function chf(n) { return n.toLocaleString('fr-CH') + ' CHF'; }
+  function date(iso) { if (!iso) return '—'; var p = iso.split('-'); return p[2] + '.' + p[1] + '.' + p[0]; }
+
+  // Composants
+  var C = {
+    retour: function (href) { return href ? '<p><a class="cible" href="' + href + '">← Retour</a></p>' : ''; },
+    titre: function (t) { return '<h1 id="titre-ecran" tabindex="-1">' + esc(t) + '</h1>'; },
+    vide: function (t) { return '<p class="vide">' + esc(t) + '</p>'; },
+    aVenir: function (fonction, module) { return '<p class="a-venir"><strong>À venir (' + esc(module) + ') :</strong> ' + esc(fonction) + '</p>'; },
+    etiquette: function (t, alerte) { return '<span class="etiquette' + (alerte ? ' alerte' : '') + '">' + esc(t) + '</span>'; },
+    roles: function (p) { return p.roles.map(function (r) { return C.etiquette(M.LIBELLES_ROLES[r]); }).join(''); },
+    lienPersonne: function (p, extra) { return '<li><a class="cible large" href="#/contacts/' + esc(p.id) + '"><span>' + esc(p.nom) + (extra ? '<br><span class="doux">' + extra + '</span>' : '') + '</span><span aria-hidden="true">›</span></a></li>'; },
+    liste: function (items, siVide) { return items.length ? '<ul class="liste">' + items.join('') + '</ul>' : C.vide(siVide); }
+  };
+
+  function ligneRappel(x) {
+    var groupe = x.groupe === 'retard' ? C.etiquette('En retard — ' + date(x.date), true) : (x.groupe === 'jour' ? C.etiquette('Aujourd\'hui') : C.etiquette(date(x.date)));
+    return C.lienPersonne(x.personne, groupe + ' ' + esc(x.contact.note || x.contact.type));
+  }
+  function ligneVisite(x) {
+    return C.lienPersonne(x.personne, esc(date(x.contact.date)) + ' ' + esc(x.contact.heure || '') + ' — ' + esc(x.bien ? x.bien.titre : 'Bien à préciser'));
+  }
+
+  var ecrans = {
+    accueil: function () {
+      var n = M.pastilles(modele);
+      var h = C.titre('Aujourd\'hui') + '<p class="doux">Votre assistant — ' + esc(date(modele.aujourdHui)) + '</p>';
+      h += '<div class="grille-2" role="list" aria-label="Pastilles du jour">' + M.PASTILLES.map(function (p) {
+        var retard = p.cle === 'aRappeler' && n.enRetard > 0;
+        return '<a role="listitem" class="pastille' + (retard ? ' en-retard' : '') + '" href="#/' + p.id + '"><span class="nombre">' + n[p.cle] + '</span><span>' + esc(p.titre) + '</span>' + (retard ? '<span class="retard">dont ' + n.enRetard + ' en retard</span>' : '') + '</a>';
+      }).join('') + '</div>';
+      h += '<h2>Mes espaces</h2><div class="grille">' + M.ESPACES.map(function (e) {
+        return '<a class="cible large principale" href="#/' + e.id + '"><span>' + esc(e.titre) + '</span><span aria-hidden="true">›</span></a>';
+      }).join('') + '</div>';
+      return h;
+    },
+    rappels: function (r) {
+      var rp = M.rappels(modele), ag = M.agenda(modele);
+      return C.retour(r.retour) + C.titre(r.titre) +
+        '<h2>Mes rappels</h2>' + C.liste(rp.map(ligneRappel), 'Aucun rappel pour le moment.') +
+        '<h2>Mon agenda</h2>' + C.liste(ag.map(ligneVisite), 'Aucune visite prévue.') +
+        C.aVenir('noter un appel, créer un rappel, échéances de mandats dans l\'agenda', 'module 1');
+    },
+    contacts: function (r) {
+      var h = C.retour(r.retour) + C.titre(r.titre);
+      h += '<label for="q">Rechercher un nom ou un téléphone</label><input id="q" type="search" autocomplete="off">';
+      h += '<div id="resultats" aria-live="polite"></div>';
+      h += C.aVenir('« + Nouveau contact », historique complet, anciens contacts à reprendre, contrôles de saisie', 'module 2');
+      return h;
+    },
+    fiche: function (r) {
+      var f = M.fiche(modele, r.id);
+      if (!f) return C.retour(r.retour) + C.titre('Fiche introuvable') + C.vide('Cette personne n\'existe pas dans la démonstration.');
+      var p = f.personne;
+      var h = C.retour(r.retour) + C.titre(p.nom) + '<p>' + C.roles(p) + '</p>';
+      h += '<div class="carte"><dl><dt>Téléphone</dt><dd>' + (p.accordContact ? esc(p.telephone) : '<span class="doux">Pas d\'accord pour être contacté</span>') + '</dd><dt>Provenance</dt><dd>' + esc(p.provenance) + '</dd><dt>Dernier contact</dt><dd>' + esc(date(p.dernierContact)) + '</dd>' + (p.etape ? '<dt>Acquéreur</dt><dd>' + esc(p.etape) + '</dd>' : '') + (p.etapeVendeur ? '<dt>Propriétaire</dt><dd>' + esc(p.etapeVendeur) + '</dd>' : '') + '</dl></div>';
+      if (f.recherches.length) {
+        h += '<h2>Ce qu\'il cherche</h2>' + f.recherches.map(function (rc) {
+          var i = rc.indispensables;
+          return '<div class="carte"><p>' + C.etiquette(rc.etat) + '</p><p><strong>Indispensable :</strong> ' + esc(i.type) + ', ' + esc(i.communes.length ? i.communes.join(', ') : 'toutes communes') + ', ' + esc(chf(i.budgetMax)) + ' au plus, ' + esc(i.piecesMin) + ' pièces et ' + esc(i.surfaceMin) + ' m² au moins</p><p><strong>Souhaité :</strong> ' + esc(rc.preferences.length ? rc.preferences.join(', ') : 'aucune préférence') + '</p></div>';
+        }).join('');
+      }
+      if (f.biens.length) {
+        h += '<h2>Ses biens</h2><ul class="liste">' + f.biens.map(function (b) {
+          var md = M.mandatDuBien(modele, b.id);
+          return '<li class="carte"><strong>' + esc(b.titre) + '</strong><br>' + esc(chf(b.prix)) + ' — ' + C.etiquette(b.etatAnnonce) + (md ? C.etiquette('Mandat : ' + md.etat) : '') + '</li>';
+        }).join('') + '</ul>';
+      }
+      h += '<h2>Historique</h2>' + C.liste(f.contacts.map(function (c) {
+        return '<li class="carte">' + esc(date(c.date)) + ' — ' + esc(c.type) + (c.resultat ? ' — ' + esc(c.resultat) : '') + (c.note ? '<br><span class="doux">' + esc(c.note) + '</span>' : '') + '</li>';
+      }), 'Aucun échange enregistré.');
+      return h;
+    },
+    publication: function (r) {
+      return C.retour(r.retour) + C.titre(r.titre) + '<h2>Mes biens</h2>' + C.liste(modele.biens.map(function (b) {
+        var md = M.mandatDuBien(modele, b.id);
+        return '<li class="carte"><strong>' + esc(b.titre) + '</strong><br>' + esc(b.commune) + ' — ' + esc(chf(b.prix)) + '<br>' + C.etiquette(b.etatAnnonce) + (md ? C.etiquette('Mandat : ' + md.etat) : C.etiquette('Sans mandat', true)) + '</li>';
+      }), 'Aucun bien pour le moment.') + C.aVenir('photos, texte d\'annonce, aperçus, acquéreurs correspondants', 'module 4');
+    },
+    site: function (r) {
+      return C.retour(r.retour) + C.titre(r.titre) + C.vide('Aucune annonce en ligne sur le site de démonstration (simulation).') + C.aVenir('annonces en ligne, demandes reçues du site, vues et provenance (simulation)', 'module 5');
+    },
+    pastille: function (r) {
+      var h = C.retour(r.retour) + C.titre(r.titre);
+      if (r.id === 'nouvelles-demandes') return h + C.liste(M.nouvellesDemandes(modele).map(function (p) { return C.lienPersonne(p, esc(p.provenance)); }), 'Aucune nouvelle demande.');
+      if (r.id === 'a-rappeler') return h + C.liste(M.rappels(modele).filter(function (x) { return x.groupe !== 'avenir'; }).map(ligneRappel), 'Personne à rappeler aujourd\'hui.');
+      if (r.id === 'visites-du-jour') return h + C.liste(M.agenda(modele).filter(function (x) { return x.contact.date === modele.aujourdHui; }).map(ligneVisite), 'Aucune visite aujourd\'hui.');
+      return h + C.liste(M.signaux(modele).map(function (s) {
+        return s.personne ? C.lienPersonne(s.personne, esc(s.texte)) : '<li class="carte">' + esc(s.texte) + '<br>' + esc(s.bien.titre) + '</li>';
+      }), 'Aucune opportunité pour le moment.') + C.aVenir('rapprochement acquéreurs et biens, opportunités complètes', 'module 3');
+    }
+  };
+
+  function afficherResultats() {
+    var champ = document.getElementById('q');
+    var zone = document.getElementById('resultats');
+    if (!champ || !zone) return;
+    var res = M.rechercher(modele, champ.value);
+    zone.innerHTML = C.liste(res.map(function (p) { return C.lienPersonne(p, C.roles(p)); }), 'Aucun contact ne correspond.');
+  }
+
+  function rendre() {
+    var r = M.resoudreRoute(location.hash);
+    var cible = document.getElementById('ecran');
+    cible.innerHTML = ecrans[r.ecran](r);
+    var champ = document.getElementById('q');
+    if (champ) { champ.addEventListener('input', afficherResultats); afficherResultats(); }
+    var t = document.getElementById('titre-ecran');
+    if (t && rendre.dejaAffiche) t.focus();
+    rendre.dejaAffiche = true;
+    window.scrollTo(0, 0);
+  }
+  window.addEventListener('hashchange', rendre);
+  rendre();
+})();
+  </script>
 </body>
 </html>
