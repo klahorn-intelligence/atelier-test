@@ -88,6 +88,15 @@ for (const p of M.PASTILLES) {
 }
 const rf = M.resoudreRoute('#/contacts/p3');
 check('M0-26 fiche contact avec retour vers Contacts rapides', rf.ecran === 'fiche' && rf.id === 'p3' && rf.retour === '#/contacts');
+// Correction après refus du contrôleur (écart 1) : la fiche revient à sa liste d'origine.
+for (const o of ['rappels', 'contacts', ...M.PASTILLES.map((p) => p.id)]) {
+  const ro = M.resoudreRoute(`#/${o}/p3`);
+  check(`M0-26b fiche ouverte depuis #/${o} : Retour vers #/${o}`, ro.ecran === 'fiche' && ro.id === 'p3' && ro.retour === `#/${o}`);
+}
+check('M0-26c les liens de personnes suivent la liste d\'origine (plus de #/contacts/ codé en dur)', !/href="#\/contacts\/'/.test(srcEcrans) && /#\/' \+ esc\(origine\) \+ '\/'/.test(srcEcrans));
+// Correction après refus du contrôleur (écart 2) : les pastilles restent des liens dans une liste sémantique.
+check('M0-26d aucun role="listitem" ni role="list" posé sur un lien ou un conteneur générique', !/role="listitem"|role="list"/.test(srcEcrans));
+check('M0-26e pastilles : <ul> contenant des <li><a class="pastille">', /<ul class="grille-2 sans-puce" aria-label="Pastilles du jour">'/.test(srcEcrans) && /'<li><a class="pastille'/.test(srcEcrans));
 check('M0-27 adresse inconnue → accueil', M.resoudreRoute('#/inexistant').ecran === 'accueil' && M.resoudreRoute('').ecran === 'accueil');
 check('M0-28 chaque écran est défini côté affichage', ['accueil', 'fiche', 'pastille', ...ids].every((e) => new RegExp(`\\b${e}: function`).test(srcEcrans)));
 check('M0-29 fonctions non construites signalées « À venir »', (srcEcrans.match(/C\.aVenir\(/g) || []).length >= 5);
