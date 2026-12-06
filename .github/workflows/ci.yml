@@ -15,3 +15,5 @@ jobs:
           GITHUB_SHA: ${{ github.event.pull_request.head.sha }}
       - name: Tests sur le paquet construit
         run: node tests/page.test.mjs
+      - name: Tests du socle M0 (modèle, navigation, accessibilité, confidentialité)
+        run: node tests/m0.test.mjs
