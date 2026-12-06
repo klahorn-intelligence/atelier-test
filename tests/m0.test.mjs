@@ -127,5 +127,54 @@ check('M0-34 aucun téléphone réel, identifiant technique, ni secret', trouves
 check('M0-35 aucune note personnelle affichée', !/notesPersonnelles/.test(srcEcrans));
 check('M0-36 aucun stockage ni envoi (localStorage, fetch, formulaire)', !/localStorage|sessionStorage|indexedDB|fetch\(|XMLHttpRequest|<form/i.test(html));
 
+// ===== Mission M1 — rappels et agenda, création de contact, lien acheteur–bien =====
+// Ajoutés dans ce fichier, déjà exécuté par ci et deploy : aucun test M0 retiré ni affaibli.
+const m1 = M.creer(JSON.parse(srcDonnees), JOUR);
+const avant = M.pastilles(m1);
+check('M1-01 téléphone cliquable seulement avec accord (tel:, chiffres seuls)', M.lienTelephone(m1.index.personnes.p1) === 'tel:0000000001' && M.lienTelephone(m1.index.personnes.p6) === null);
+check('M1-02 aucun appel automatique (pas de redirection tel: par script)', !/location(\.href)?\s*=\s*['"]?tel:|window\.open\(|\.click\(\)/.test(srcEcrans) && /href="' \+ esc\(tel\) \+ '"/.test(srcEcrans));
+const sansEch = M.noterContact(m1, { personne: 'p1', type: 'Appel', resultat: 'A répondu', note: 'x', rappel: '' });
+check('M1-03 échéance obligatoire : refus sans date, aucun changement', !sansEch.ok && sansEch.erreurs.some((e) => /obligatoire/.test(e)) && m1.contacts.length === 8 && m1.index.personnes.p1.etape === 'Nouvelle demande');
+check('M1-04 échéance dans le passé refusée', !M.noterContact(m1, { personne: 'p1', type: 'Appel', resultat: 'A répondu', rappel: '2026-12-04' }).ok);
+check('M1-05 date invalide refusée (31 février)', !M.noterContact(m1, { personne: 'p1', type: 'Appel', resultat: 'A répondu', rappel: '2027-02-31' }).ok);
+check('M1-06 type ou résultat incohérent refusé', !M.noterContact(m1, { personne: 'p1', type: 'Fax', resultat: 'A répondu', rappel: '2026-12-08' }).ok && !M.noterContact(m1, { personne: 'p1', type: 'Visite', resultat: 'A répondu', rappel: '2026-12-08' }).ok);
+check('M1-07 personne masquée ou inconnue refusée', !M.noterContact(m1, { personne: 'p7', type: 'Appel', resultat: 'A répondu', rappel: '2026-12-08' }).ok && !M.noterContact(m1, { personne: 'zz', type: 'Appel', resultat: 'A répondu', rappel: '2026-12-08' }).ok);
+const ok1 = M.noterContact(m1, { personne: 'p1', type: 'Appel', resultat: 'A répondu', note: 'Visite souhaitée.', rappel: '2026-12-08' });
+const apres1 = M.pastilles(m1);
+check('M1-08 appel noté : ajouté à l\'historique de la fiche (en tête)', ok1.ok && M.fiche(m1, 'p1').contacts.some((c) => c.id === ok1.contact.id && c.date === JOUR && c.type === 'Appel'));
+check('M1-09 sortie des Nouveaux : étape « À rappeler », pastille Nouvelles demandes 1 → 0', m1.index.personnes.p1.etape === 'À rappeler' && avant.nouvellesDemandes === 1 && apres1.nouvellesDemandes === 0, JSON.stringify(apres1));
+check('M1-10 le rappel du jour de p1 est traité : À rappeler 3 → 2', avant.aRappeler === 3 && apres1.aRappeler === 2 && apres1.enRetard === 1, JSON.stringify(apres1));
+check('M1-11 la nouvelle échéance apparaît dans les rappels à venir', M.rappels(m1).some((x) => x.personne.id === 'p1' && x.date === '2026-12-08' && x.groupe === 'avenir'));
+M.noterContact(m1, { personne: 'p2', type: 'Message', resultat: 'Message envoyé', rappel: JOUR });
+const apres2 = M.pastilles(m1);
+check('M1-12 retard traité par un message : En retard 1 → 0, rappel du jour conservé', apres2.enRetard === 0 && apres2.aRappeler === 2 && M.rappels(m1).filter((x) => x.personne.id === 'p2').length === 1, JSON.stringify(apres2));
+check('M1-13 visite notée : historique « Visite » et dernier contact à jour', M.noterContact(m1, { personne: 'p3', type: 'Visite', resultat: 'Visite faite', bien: 'b1', rappel: '2026-12-10' }).ok && m1.index.personnes.p3.dernierContact === JOUR && M.fiche(m1, 'p3').contacts[0].type === 'Visite');
+check('M1-14 agenda cohérent : visite faite retirée, visites fixées conservées et triées', M.agenda(m1).length === 2 && M.agenda(m1)[0].contact.date <= M.agenda(m1)[1].contact.date);
+check('M1-15 relations toujours cohérentes après saisies', M.verifierRelations(m1).length === 0, M.verifierRelations(m1).join(' ; '));
+// Création de contact
+const c0 = m1.personnes.length;
+const nv1 = M.creerPersonne(m1, { nom: '', telephone: '12', role: '', rappel: '' });
+check('M1-16 création : champs obligatoires signalés, rien n\'est créé', !nv1.ok && nv1.erreurs.length === 4 && m1.personnes.length === c0, JSON.stringify(nv1.erreurs));
+const dbl1 = M.creerPersonne(m1, { nom: '  claire   DEMO ', telephone: '000 000 00 99', role: 'acquereur', rappel: '2026-12-07' });
+const dbl2 = M.creerPersonne(m1, { nom: 'Nouveau Nom', telephone: '0000000002', role: 'acquereur', rappel: '2026-12-07' });
+check('M1-17 doublon refusé (nom normalisé ou téléphone)', !dbl1.ok && !dbl2.ok && m1.personnes.length === c0 && /existe déjà/.test(dbl1.erreurs[0]));
+const nvA = M.creerPersonne(m1, { nom: 'Hugo Fictif', telephone: '000 000 00 08', role: 'acquereur', accord: true, rappel: '2026-12-07' });
+check('M1-18 acheteur créé : Nouvelle demande, premier suivi planifié, retrouvé par la recherche', nvA.ok && nvA.personne.etape === 'Nouvelle demande' && M.rappels(m1).some((x) => x.personne.id === nvA.personne.id) && M.rechercher(m1, 'hugo').length === 1 && M.pastilles(m1).nouvellesDemandes === 1);
+const nvE = M.creerPersonne(m1, { nom: 'Inès Exemple', telephone: '000 000 00 09', role: 'proprietaire', accord: false, rappel: '2026-12-09' });
+check('M1-19 estimation immobilière créée, sans accord : pas de lien tel:', nvE.ok && nvE.personne.etapeVendeur === 'Estimation à faire' && M.lienTelephone(nvE.personne) === null);
+check('M1-20 vocabulaire : Acheteur / Estimation immobilière', M.LIBELLES_ROLES.acquereur === 'Acheteur' && M.LIBELLES_ROLES.proprietaire === 'Estimation immobilière');
+// Lien acheteur–bien et carte
+check('M1-21 association acheteur–bien (une fois), refusée pour une estimation', M.associerBien(m1, 'p1', 'b1').ok && !M.associerBien(m1, 'p1', 'b1').ok && !M.associerBien(m1, 'p4', 'b1').ok && M.biensSuivis(m1, 'p1').map((b) => b.id).join() === 'b1');
+const carte = M.lienCarte(m1.index.biens.b1);
+check('M1-22 lien carte geo: sur l\'adresse, sans géolocalisation', /^geo:0,0\?q=/.test(carte) && decodeURIComponent(carte).includes('Rue des Exemples 1 (FICTIF)') && !/geolocation|getCurrentPosition|watchPosition/.test(html));
+// Navigation et retour au contexte
+const rn = M.resoudreRoute('#/a-rappeler/p2/noter');
+check('M1-23 « Noter » depuis une liste : Retour vers la fiche, qui garde sa liste d\'origine', rn.ecran === 'noter' && rn.id === 'p2' && rn.retour === '#/a-rappeler/p2' && M.resoudreRoute(rn.retour).retour === '#/a-rappeler');
+check('M1-24 #/contacts/nouveau → création, Retour vers Contacts rapides', M.resoudreRoute('#/contacts/nouveau').ecran === 'nouveau' && M.resoudreRoute('#/contacts/nouveau').retour === '#/contacts');
+check('M1-25 écrans noter et nouveau définis, champs étiquetés, erreurs annoncées', /\bnoter: function/.test(srcEcrans) && /\bnouveau: function/.test(srcEcrans) && /role="alert"/.test(srcEcrans) && ['type', 'resultat', 'note', 'rappel', 'nom', 'telephone', 'role'].every((id) => srcEcrans.includes(`<label for="${id}">`)));
+check('M1-26 saisie invalide sans perte : les champs ne sont pas réaffichés en cas d\'erreur', /if \(!res\.ok\) return afficherErreurs\(res\.erreurs\);/.test(srcEcrans));
+check('M1-27 champs de saisie ≥ 44 px et texte ≥ 16 px', /input, select, textarea \{[^}]*min-height: var\(--cible\)[^}]*font-size: 1rem/.test(css));
+check('M1-28 le jeu fictif d\'origine n\'est pas modifié par les saisies', JSON.stringify(JSON.parse(srcDonnees)) === JSON.stringify(jeu) && jeu.contacts.length === 8);
+
 if (failed) { console.log(`${failed} échec(s) sur ${total}`); process.exit(1); }
 console.log(`${total}/${total} PASS`);

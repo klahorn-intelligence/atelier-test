@@ -53,8 +53,17 @@
     .a-venir { background: var(--champagne); border-left: 6px solid var(--accent); border-radius: var(--rayon); padding: 1rem; }
     .barre { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; margin-bottom: .5rem; }
     label { display: block; font-weight: 600; margin-bottom: .25rem; }
+    input, select, textarea { width: 100%; min-height: var(--cible); font-size: 1rem; font-family: inherit; padding: .5rem .75rem; border: 2px solid var(--bordure); border-radius: var(--rayon); background: var(--surface); color: var(--texte); }
+    textarea { min-height: 6rem; }
+    input[type="checkbox"] { width: var(--cible); min-height: var(--cible); }
+    .champ { margin-bottom: 1rem; }
+    .choix { display: flex; align-items: center; gap: .5rem; font-weight: 600; }
+    .actions { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1rem 0; }
+    .erreurs { background: var(--surface); border: 2px solid var(--alerte); border-radius: var(--rayon); padding: .5rem 1rem; color: var(--alerte); font-weight: 600; }
+    .erreurs:empty { display: none; }
+    .statut { background: var(--champagne); border-left: 6px solid var(--accent); border-radius: var(--rayon); padding: .75rem 1rem; font-weight: 600; }
     input[type="search"] { width: 100%; min-height: var(--cible); font-size: 1rem; padding: .5rem .75rem; border: 2px solid var(--bordure); border-radius: var(--rayon); background: var(--surface); color: var(--texte); }
-    a:focus-visible, button:focus-visible, input:focus-visible { outline: 3px solid var(--texte); outline-offset: 3px; }
+    a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid var(--texte); outline-offset: 3px; }
     dl { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: .25rem .75rem; }
     dt { font-weight: 600; }
     dd { margin: 0; }
@@ -130,7 +139,7 @@
 (function (racine) {
   'use strict';
   var ROLES = ['acquereur', 'proprietaire'];
-  var LIBELLES_ROLES = { acquereur: 'Acquéreur', proprietaire: 'Propriétaire vendeur' };
+  var LIBELLES_ROLES = { acquereur: 'Acheteur', proprietaire: 'Estimation immobilière' };
 
   function decaler(aujourdHui, jours) {
     if (jours === null || jours === undefined) return null;
@@ -242,7 +251,7 @@
     return liste;
   }
   function agenda(m) {
-    return m.contacts.filter(function (c) { return c.type === 'Visite' && c.date >= m.aujourdHui; })
+    return m.contacts.filter(function (c) { return c.type === 'Visite' && c.date >= m.aujourdHui && c.resultat !== 'Visite faite' && c.resultat !== 'Visite annulée'; })
       .sort(function (x, y) { return (x.date + (x.heure || '')) < (y.date + (y.heure || '')) ? -1 : 1; })
       .map(function (c) { return { contact: c, personne: m.index.personnes[c.personne], bien: c.bien ? m.index.biens[c.bien] : null }; });
   }
@@ -299,6 +308,87 @@
     return m.mandats.filter(function (x) { return x.bien === idBien; })[0] || null;
   }
 
+  // ===== Module 1 — rappels et agenda (toutes les écritures restent en mémoire, rien n'est enregistré ni envoyé) =====
+  var TYPES_CONTACT = ['Appel', 'Message', 'Visite'];
+  var RESULTATS = { Appel: ['A répondu', 'Message laissé', 'Pas de réponse'], Message: ['Message envoyé', 'Réponse reçue'], Visite: ['Visite faite', 'Visite fixée', 'Visite annulée'] };
+  function dateValide(t) { return /^\d{4}-\d{2}-\d{2}$/.test(String(t || '')) && !isNaN(new Date(t + 'T12:00:00Z').getTime()) && new Date(t + 'T12:00:00Z').toISOString().slice(0, 10) === t; }
+  function prochainId(m, col, prefixe) {
+    var n = m[col].length + 1;
+    while (m.index[col][prefixe + n]) n++;
+    return prefixe + n;
+  }
+  // Téléphone cliquable : uniquement avec accord ; un lien tel: n'appelle jamais automatiquement (le geste reste à l'utilisateur).
+  function lienTelephone(p) {
+    if (!p || !p.accordContact) return null;
+    var n = chiffres(p.telephone);
+    return n.length >= 9 ? 'tel:' + n : null;
+  }
+  // Lien carte sans géolocalisation : l'adresse du bien est transmise à l'application de cartes du téléphone, la position de l'utilisateur n'est jamais lue.
+  function lienCarte(b) {
+    if (!b || !b.adresse) return null;
+    return 'geo:0,0?q=' + encodeURIComponent(b.adresse + ', ' + (b.commune || ''));
+  }
+  // Noter un appel, un message ou une visite. L'échéance du prochain suivi est obligatoire (aucun contact ne reste sans suite).
+  function noterContact(m, saisie) {
+    var s = saisie || {}, erreurs = [];
+    var p = m.index.personnes[s.personne];
+    if (!p || !personneVisible(p)) erreurs.push('Personne introuvable.');
+    if (TYPES_CONTACT.indexOf(s.type) < 0) erreurs.push('Choisissez le type : appel, message ou visite.');
+    else if (RESULTATS[s.type].indexOf(s.resultat) < 0) erreurs.push('Choisissez le résultat.');
+    if (!s.rappel) erreurs.push('L\'échéance du prochain suivi est obligatoire.');
+    else if (!dateValide(s.rappel)) erreurs.push('Échéance invalide : utilisez une date du calendrier.');
+    else if (s.rappel < m.aujourdHui) erreurs.push('L\'échéance ne peut pas être dans le passé.');
+    if (s.note && String(s.note).length > 500) erreurs.push('Note trop longue (500 caractères au plus).');
+    if (erreurs.length) return { ok: false, erreurs: erreurs };
+    // Les rappels ouverts de cette personne sont traités par ce contact : ils sortent de la liste et des retards.
+    m.contacts.forEach(function (c) { if (c.personne === p.id && c.rappel) { c.rappelTraite = c.rappel; c.rappel = null; } });
+    var c = { id: prochainId(m, 'contacts', 'k'), type: s.type, personne: p.id, bien: s.bien && m.index.biens[s.bien] ? s.bien : null, date: m.aujourdHui, resultat: s.resultat, rappel: s.rappel, note: String(s.note || '').trim() };
+    m.contacts.push(c);
+    m.index.contacts[c.id] = c;
+    p.dernierContact = m.aujourdHui;
+    if (p.etape === 'Nouvelle demande') p.etape = 'À rappeler';
+    return { ok: true, contact: c };
+  }
+  // Création d'un contact : acheteur ou estimation immobilière. Doublon refusé (nom ou téléphone), premier suivi obligatoire.
+  function creerPersonne(m, saisie) {
+    var s = saisie || {}, erreurs = [];
+    var nom = String(s.nom || '').replace(/\s+/g, ' ').trim();
+    var tel = String(s.telephone || '').trim();
+    if (nom.length < 2) erreurs.push('Le nom est obligatoire (2 caractères au moins).');
+    if (chiffres(tel).length !== 10 || /[^\d ]/.test(tel)) erreurs.push('Téléphone : 10 chiffres.');
+    if (ROLES.indexOf(s.role) < 0) erreurs.push('Choisissez : acheteur ou estimation immobilière.');
+    if (!s.rappel) erreurs.push('La date du premier suivi est obligatoire.');
+    else if (!dateValide(s.rappel)) erreurs.push('Date du premier suivi invalide.');
+    else if (s.rappel < m.aujourdHui) erreurs.push('La date du premier suivi ne peut pas être dans le passé.');
+    if (!erreurs.length) {
+      var existant = m.personnes.filter(function (p) { return normaliser(p.nom) === normaliser(nom) || chiffres(p.telephone) === chiffres(tel); })[0];
+      if (existant) erreurs.push('Ce contact existe déjà : ' + existant.nom + '.');
+    }
+    if (erreurs.length) return { ok: false, erreurs: erreurs };
+    var p = { id: prochainId(m, 'personnes', 'p'), nom: nom, telephone: tel, accordContact: !!s.accord, accordDepuis: s.accord ? m.aujourdHui : null, roles: [s.role], provenance: 'Saisie manuelle', premierContact: m.aujourdHui, dernierContact: m.aujourdHui, etat: 'active' };
+    if (s.role === 'acquereur') p.etape = 'Nouvelle demande'; else p.etapeVendeur = 'Estimation à faire';
+    m.personnes.push(p);
+    m.index.personnes[p.id] = p;
+    var c = { id: prochainId(m, 'contacts', 'k'), type: 'Création', personne: p.id, bien: null, date: m.aujourdHui, resultat: null, rappel: s.rappel, note: String(s.note || '').trim() || 'Contact créé.' };
+    m.contacts.push(c);
+    m.index.contacts[c.id] = c;
+    return { ok: true, personne: p };
+  }
+  // Lien acheteur–bien : un acheteur suit un ou plusieurs biens.
+  function associerBien(m, idPersonne, idBien) {
+    var p = m.index.personnes[idPersonne], b = m.index.biens[idBien];
+    if (!p || !personneVisible(p) || p.roles.indexOf('acquereur') < 0) return { ok: false, erreurs: ['Seul un acheteur peut suivre un bien.'] };
+    if (!b) return { ok: false, erreurs: ['Choisissez un bien.'] };
+    p.biensSuivis = p.biensSuivis || [];
+    if (p.biensSuivis.indexOf(idBien) >= 0) return { ok: false, erreurs: ['Ce bien est déjà associé.'] };
+    p.biensSuivis.push(idBien);
+    return { ok: true };
+  }
+  function biensSuivis(m, idPersonne) {
+    var p = m.index.personnes[idPersonne];
+    return (p && p.biensSuivis || []).map(function (id) { return m.index.biens[id]; }).filter(Boolean);
+  }
+
   // Navigation : table des écrans, indépendante de l'affichage.
   var ESPACES = [
     { id: 'rappels', titre: 'Rappels et agenda', module: 'M1' },
@@ -319,6 +409,9 @@
     if (espace && parts.length === 1) return { ecran: espace.id, titre: espace.titre, retour: '#/accueil' };
     var pastille = PASTILLES.filter(function (x) { return x.id === tete; })[0];
     // Fiche ouverte depuis une liste : #/<liste d'origine>/<id>. Le Retour ramène à cette liste (contexte d'origine).
+    if (tete === 'contacts' && parts.length === 2 && parts[1] === 'nouveau') return { ecran: 'nouveau', titre: 'Nouveau contact', retour: '#/contacts' };
+    // Noter un contact depuis une fiche : le Retour ramène à la fiche, qui garde sa liste d'origine.
+    if ((espace || pastille) && parts.length === 3 && parts[2] === 'noter') return { ecran: 'noter', id: parts[1], titre: 'Noter un contact', retour: '#/' + tete + '/' + parts[1], origine: tete };
     if ((espace || pastille) && parts.length === 2) return { ecran: 'fiche', id: parts[1], titre: 'Fiche', retour: '#/' + tete, origine: tete };
     if (pastille && parts.length === 1) return { ecran: 'pastille', id: pastille.id, titre: pastille.titre, retour: '#/accueil' };
     return { ecran: 'accueil', titre: 'Aujourd\'hui', retour: null };
@@ -329,7 +422,9 @@
     creer: creer, verifierRelations: verifierRelations, doublons: doublons, normaliser: normaliser,
     rappels: rappels, agenda: agenda, nouvellesDemandes: nouvellesDemandes, signaux: signaux, pastilles: pastilles,
     rechercher: rechercher, fiche: fiche, mandatDuBien: mandatDuBien, resoudreRoute: resoudreRoute,
-    jourLocal: jourLocal, ecartJours: ecartJours
+    jourLocal: jourLocal, ecartJours: ecartJours,
+    TYPES_CONTACT: TYPES_CONTACT, RESULTATS: RESULTATS, lienTelephone: lienTelephone, lienCarte: lienCarte,
+    noterContact: noterContact, creerPersonne: creerPersonne, associerBien: associerBien, biensSuivis: biensSuivis
   };
 })(typeof window !== 'undefined' ? window : globalThis);
   </script>
@@ -346,13 +441,25 @@
   function chf(n) { return n.toLocaleString('fr-CH') + ' CHF'; }
   function date(iso) { if (!iso) return '—'; var p = iso.split('-'); return p[2] + '.' + p[1] + '.' + p[0]; }
 
+  // Message de confirmation affiché une fois après une saisie réussie.
+  var flash = '';
+  function options(liste, choisi) { return liste.map(function (v) { return '<option' + (v === choisi ? ' selected' : '') + '>' + esc(v) + '</option>'; }).join(''); }
+  function lienCarte(b) { var u = M.lienCarte(b); return u ? ' <a class="cible" href="' + esc(u) + '">Itinéraire (carte)</a>' : ''; }
+  function valeur(id) { var e = document.getElementById(id); return e ? (e.type === 'checkbox' ? e.checked : e.value) : ''; }
+  function afficherErreurs(liste) {
+    var z = document.getElementById('erreurs');
+    z.innerHTML = liste.length ? '<ul>' + liste.map(function (e) { return '<li>' + esc(e) + '</li>'; }).join('') + '</ul>' : '';
+    if (liste.length) z.focus();
+  }
+
   // Liste d'origine de l'écran affiché : les fiches ouvertes depuis cette liste y reviennent par Retour.
   var origine = 'contacts';
 
   // Composants
   var C = {
     retour: function (href) { return href ? '<p><a class="cible" href="' + href + '">← Retour</a></p>' : ''; },
-    titre: function (t) { return '<h1 id="titre-ecran" tabindex="-1">' + esc(t) + '</h1>'; },
+    titre: function (t) { var h = '<h1 id="titre-ecran" tabindex="-1">' + esc(t) + '</h1>' + (flash ? '<p class="statut" role="status">' + esc(flash) + '</p>' : ''); flash = ''; return h; },
+    zoneErreurs: function () { return '<div id="erreurs" class="erreurs" role="alert" tabindex="-1"></div>'; },
     vide: function (t) { return '<p class="vide">' + esc(t) + '</p>'; },
     aVenir: function (fonction, module) { return '<p class="a-venir"><strong>À venir (' + esc(module) + ') :</strong> ' + esc(fonction) + '</p>'; },
     etiquette: function (t, alerte) { return '<span class="etiquette' + (alerte ? ' alerte' : '') + '">' + esc(t) + '</span>'; },
@@ -387,13 +494,15 @@
       return C.retour(r.retour) + C.titre(r.titre) +
         '<h2>Mes rappels</h2>' + C.liste(rp.map(ligneRappel), 'Aucun rappel pour le moment.') +
         '<h2>Mon agenda</h2>' + C.liste(ag.map(ligneVisite), 'Aucune visite prévue.') +
-        C.aVenir('noter un appel, créer un rappel, échéances de mandats dans l\'agenda', 'module 1');
+        '<p class="doux">Pour noter un appel, un message ou une visite : ouvrez la fiche, puis « Noter un contact ».</p>' +
+        C.aVenir('échéances de mandats dans l\'agenda', 'module 1, suite');
     },
     contacts: function (r) {
       var h = C.retour(r.retour) + C.titre(r.titre);
+      h += '<p class="actions"><a class="cible principale" href="#/contacts/nouveau">+ Nouveau contact</a></p>';
       h += '<label for="q">Rechercher un nom ou un téléphone</label><input id="q" type="search" autocomplete="off">';
       h += '<div id="resultats" aria-live="polite"></div>';
-      h += C.aVenir('« + Nouveau contact », historique complet, anciens contacts à reprendre, contrôles de saisie', 'module 2');
+      h += C.aVenir('anciens contacts à reprendre, fusion des doublons', 'module 2');
       return h;
     },
     fiche: function (r) {
@@ -401,7 +510,10 @@
       if (!f) return C.retour(r.retour) + C.titre('Fiche introuvable') + C.vide('Cette personne n\'existe pas dans la démonstration.');
       var p = f.personne;
       var h = C.retour(r.retour) + C.titre(p.nom) + '<p>' + C.roles(p) + '</p>';
-      h += '<div class="carte"><dl><dt>Téléphone</dt><dd>' + (p.accordContact ? esc(p.telephone) : '<span class="doux">Pas d\'accord pour être contacté</span>') + '</dd><dt>Provenance</dt><dd>' + esc(p.provenance) + '</dd><dt>Dernier contact</dt><dd>' + esc(date(p.dernierContact)) + '</dd>' + (p.etape ? '<dt>Acquéreur</dt><dd>' + esc(p.etape) + '</dd>' : '') + (p.etapeVendeur ? '<dt>Propriétaire</dt><dd>' + esc(p.etapeVendeur) + '</dd>' : '') + '</dl></div>';
+      var tel = M.lienTelephone(p);
+      h += '<p class="actions">' + (tel ? '<a class="cible principale" href="' + esc(tel) + '">Appeler ' + esc(p.telephone) + '</a>' : '') + '<a class="cible" href="#/' + esc(r.origine || 'contacts') + '/' + esc(p.id) + '/noter">Noter un contact</a></p>';
+      var prochain = f.contacts.filter(function (c) { return c.rappel; }).map(function (c) { return c.rappel; }).sort()[0];
+      h += '<div class="carte"><dl><dt>Téléphone</dt><dd>' + (p.accordContact ? esc(p.telephone) : '<span class="doux">Pas d\'accord pour être contacté</span>') + '</dd><dt>Provenance</dt><dd>' + esc(p.provenance) + '</dd><dt>Dernier contact</dt><dd>' + esc(date(p.dernierContact)) + '</dd>' + (p.etape ? '<dt>Acheteur</dt><dd>' + esc(p.etape) + '</dd>' : '') + (p.etapeVendeur ? '<dt>Estimation / vente</dt><dd>' + esc(p.etapeVendeur) + '</dd>' : '') + '<dt>Prochain suivi</dt><dd>' + (prochain ? (prochain < modele.aujourdHui ? '<span class="retard">En retard — ' + esc(date(prochain)) + '</span>' : esc(date(prochain))) : '<span class="doux">Aucun</span>') + '</dd></dl></div>';
       if (f.recherches.length) {
         h += '<h2>Ce qu\'il cherche</h2>' + f.recherches.map(function (rc) {
           var i = rc.indispensables;
@@ -411,18 +523,45 @@
       if (f.biens.length) {
         h += '<h2>Ses biens</h2><ul class="liste">' + f.biens.map(function (b) {
           var md = M.mandatDuBien(modele, b.id);
-          return '<li class="carte"><strong>' + esc(b.titre) + '</strong><br>' + esc(chf(b.prix)) + ' — ' + C.etiquette(b.etatAnnonce) + (md ? C.etiquette('Mandat : ' + md.etat) : '') + '</li>';
+          return '<li class="carte"><strong>' + esc(b.titre) + '</strong><br>' + esc(chf(b.prix)) + ' — ' + C.etiquette(b.etatAnnonce) + (md ? C.etiquette('Mandat : ' + md.etat) : '') + lienCarte(b) + '</li>';
         }).join('') + '</ul>';
+      }
+      if (p.roles.indexOf('acquereur') >= 0) {
+        var suivis = M.biensSuivis(modele, p.id);
+        var libres = modele.biens.filter(function (b) { return suivis.indexOf(b) < 0; });
+        h += '<h2>Biens proposés à cet acheteur</h2>' + C.liste(suivis.map(function (b) { return '<li class="carte"><strong>' + esc(b.titre) + '</strong><br>' + esc(b.commune) + ' — ' + esc(chf(b.prix)) + lienCarte(b) + '</li>'; }), 'Aucun bien associé.');
+        if (libres.length) h += '<div class="carte">' + C.zoneErreurs() + '<label for="bien-associe">Associer un bien</label><select id="bien-associe"><option value="">— Choisir —</option>' + libres.map(function (b) { return '<option value="' + esc(b.id) + '">' + esc(b.titre) + '</option>'; }).join('') + '</select><p class="actions"><button type="button" class="cible" id="associer">Associer ce bien</button></p></div>';
       }
       h += '<h2>Historique</h2>' + C.liste(f.contacts.map(function (c) {
         return '<li class="carte">' + esc(date(c.date)) + ' — ' + esc(c.type) + (c.resultat ? ' — ' + esc(c.resultat) : '') + (c.note ? '<br><span class="doux">' + esc(c.note) + '</span>' : '') + '</li>';
       }), 'Aucun échange enregistré.');
       return h;
     },
+    noter: function (r) {
+      var p = modele.index.personnes[r.id];
+      if (!p || !M.fiche(modele, r.id)) return C.retour(r.retour) + C.titre('Fiche introuvable') + C.vide('Cette personne n\'existe pas dans la démonstration.');
+      var h = C.retour(r.retour) + C.titre('Noter un contact — ' + p.nom) + C.zoneErreurs();
+      h += '<div class="champ"><label for="type">Type</label><select id="type">' + options(M.TYPES_CONTACT, 'Appel') + '</select></div>';
+      h += '<div class="champ"><label for="resultat">Résultat</label><select id="resultat">' + options(M.RESULTATS.Appel) + '</select></div>';
+      h += '<div class="champ"><label for="note">Note (facultatif)</label><textarea id="note" maxlength="500"></textarea></div>';
+      h += '<div class="champ"><label for="rappel">Prochain suivi le (obligatoire)</label><input id="rappel" type="date" required aria-required="true" min="' + esc(modele.aujourdHui) + '"></div>';
+      h += '<p class="actions"><button type="button" class="cible principale" id="enregistrer">Enregistrer</button><a class="cible" href="' + esc(r.retour) + '">Annuler</a></p>';
+      return h;
+    },
+    nouveau: function (r) {
+      var h = C.retour(r.retour) + C.titre(r.titre) + C.zoneErreurs();
+      h += '<div class="champ"><label for="nom">Nom et prénom</label><input id="nom" type="text" autocomplete="off"></div>';
+      h += '<div class="champ"><label for="telephone">Téléphone (10 chiffres)</label><input id="telephone" type="tel" inputmode="numeric" autocomplete="off"></div>';
+      h += '<div class="champ"><label for="role">Il s\'agit d\'un</label><select id="role"><option value="">— Choisir —</option><option value="acquereur">Acheteur</option><option value="proprietaire">Estimation immobilière</option></select></div>';
+      h += '<div class="champ"><label class="choix"><input id="accord" type="checkbox"> Accord pour être appelé</label></div>';
+      h += '<div class="champ"><label for="rappel">Premier suivi le (obligatoire)</label><input id="rappel" type="date" required aria-required="true" min="' + esc(modele.aujourdHui) + '"></div>';
+      h += '<p class="actions"><button type="button" class="cible principale" id="creer">Créer le contact</button><a class="cible" href="#/contacts">Annuler</a></p>';
+      return h;
+    },
     publication: function (r) {
       return C.retour(r.retour) + C.titre(r.titre) + '<h2>Mes biens</h2>' + C.liste(modele.biens.map(function (b) {
         var md = M.mandatDuBien(modele, b.id);
-        return '<li class="carte"><strong>' + esc(b.titre) + '</strong><br>' + esc(b.commune) + ' — ' + esc(chf(b.prix)) + '<br>' + C.etiquette(b.etatAnnonce) + (md ? C.etiquette('Mandat : ' + md.etat) : C.etiquette('Sans mandat', true)) + '</li>';
+        return '<li class="carte"><strong>' + esc(b.titre) + '</strong><br>' + esc(b.commune) + ' — ' + esc(chf(b.prix)) + '<br>' + C.etiquette(b.etatAnnonce) + (md ? C.etiquette('Mandat : ' + md.etat) : C.etiquette('Sans mandat', true)) + lienCarte(b) + '</li>';
       }), 'Aucun bien pour le moment.') + C.aVenir('photos, texte d\'annonce, aperçus, acquéreurs correspondants', 'module 4');
     },
     site: function (r) {
@@ -447,13 +586,41 @@
     zone.innerHTML = C.liste(res.map(function (p) { return C.lienPersonne(p, C.roles(p)); }), 'Aucun contact ne correspond.');
   }
 
+  // Actions des écrans de saisie. En cas d'erreur, rien n'est effacé : les valeurs saisies restent dans les champs.
+  function brancher(r) {
+    var type = document.getElementById('type');
+    if (type) type.addEventListener('change', function () { document.getElementById('resultat').innerHTML = options(M.RESULTATS[type.value] || []); });
+    var enr = document.getElementById('enregistrer');
+    if (enr) enr.addEventListener('click', function () {
+      var res = M.noterContact(modele, { personne: r.id, type: valeur('type'), resultat: valeur('resultat'), note: valeur('note'), rappel: valeur('rappel') });
+      if (!res.ok) return afficherErreurs(res.erreurs);
+      flash = 'Contact noté (' + res.contact.type + '). Prochain suivi le ' + date(res.contact.rappel) + '.';
+      location.hash = r.retour;
+    });
+    var creer = document.getElementById('creer');
+    if (creer) creer.addEventListener('click', function () {
+      var res = M.creerPersonne(modele, { nom: valeur('nom'), telephone: valeur('telephone'), role: valeur('role'), accord: valeur('accord'), rappel: valeur('rappel') });
+      if (!res.ok) return afficherErreurs(res.erreurs);
+      flash = 'Contact créé. Premier suivi le ' + date(valeur('rappel')) + '.';
+      location.hash = '#/contacts/' + res.personne.id;
+    });
+    var asso = document.getElementById('associer');
+    if (asso) asso.addEventListener('click', function () {
+      var res = M.associerBien(modele, r.id, valeur('bien-associe'));
+      if (!res.ok) return afficherErreurs(res.erreurs);
+      flash = 'Bien associé à cet acheteur.';
+      rendre();
+    });
+  }
+
   function rendre() {
     var r = M.resoudreRoute(location.hash);
-    origine = r.ecran === 'pastille' ? r.id : (r.ecran === 'fiche' ? (r.origine || 'contacts') : r.ecran);
+    origine = r.ecran === 'pastille' ? r.id : ((r.ecran === 'fiche' || r.ecran === 'noter') ? (r.origine || 'contacts') : (r.ecran === 'nouveau' ? 'contacts' : r.ecran));
     var cible = document.getElementById('ecran');
     cible.innerHTML = ecrans[r.ecran](r);
     var champ = document.getElementById('q');
     if (champ) { champ.addEventListener('input', afficherResultats); afficherResultats(); }
+    brancher(r);
     var t = document.getElementById('titre-ecran');
     if (t && rendre.dejaAffiche) t.focus();
     rendre.dejaAffiche = true;

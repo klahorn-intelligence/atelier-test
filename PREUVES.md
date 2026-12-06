@@ -5,7 +5,8 @@ Toutes les données du dépôt sont FICTIVES. Le registre détaillé des échang
 
 | Module | Mission | Branche | SHA de tête | ci | Avis du contrôleur | Fusion (SHA) | Contrôle en ligne |
 |---|---|---|---|---|---|---|---|
-| M0 socle technique | Mission M0 | m0-socle | à inscrire après ouverture de la PR (le SHA de tête ne peut pas figurer dans son propre commit) | à inscrire | à inscrire | à inscrire | à inscrire |
+| M0 socle technique | Mission M0 | m0-socle | 4a0dc27 | success | VALIDÉ 4a0dc27 | 90f623a | version.json = 90f623a |
+| M1 rappels et agenda (démo prioritaire) | Mission M1 | m1 | à inscrire après ouverture de la PR | à inscrire | à inscrire | à inscrire | à inscrire |
 
 ## M0 — ce qui est construit
 
@@ -27,3 +28,23 @@ Toutes les données du dépôt sont FICTIVES. Le registre détaillé des échang
 - Fonctions des modules 1 à 5 signalées « À venir ».
 - Vérification visuelle faite en local (navigateur automatisé : profil téléphone Android 360 px et ordinateur 1280 px). Téléphone Samsung réel : NON TESTÉ.
 - Contrôle d'accessibilité automatique de base ; pas d'audit complet avec lecteur d'écran.
+
+## M1 — ce qui est construit (priorité démonstration)
+
+- Fiche : bouton « Appeler » = lien `tel:` affiché seulement avec accord ; aucun appel automatique (le geste reste à l'utilisateur). Liste → fiche → Appeler : 2 gestes.
+- « Noter un contact » (appel, message, visite) : résultat cohérent avec le type, note facultative, **échéance du prochain suivi obligatoire** (ni vide, ni passée, ni date inexistante).
+- Effets d'une saisie : historique de la fiche mis à jour ; rappels ouverts de la personne traités (sortent de « À rappeler » et des retards) ; nouvelle échéance dans les rappels ; une « Nouvelle demande » passe à « À rappeler » (sortie des Nouveaux) ; dernier contact à jour ; une visite faite ou annulée quitte l'agenda.
+- Retour au contexte : « Noter » ouvert depuis une liste revient à la fiche, dont le Retour ramène à la liste d'origine.
+- Contacts rapides : « + Nouveau contact » (Acheteur ou Estimation immobilière, téléphone 10 chiffres, accord d'appel, premier suivi obligatoire) ; doublon refusé (nom normalisé ou téléphone).
+- Lien acheteur–bien (« Biens proposés à cet acheteur ») et lien carte `geo:` sur l'adresse du bien, sans lecture de la position.
+- Saisie invalide : erreurs annoncées (role="alert"), aucune valeur saisie perdue.
+
+## M1 — tests
+
+- Ajoutés à `tests/m0.test.mjs` (déjà exécuté par `ci` et `deploy`) : 28 contrôles M1-01 à M1-28. Aucun test M0 retiré ni modifié (67 + 28 = 95 ; `page.test.mjs` 6/6).
+- Parcours automatisé hors ci (Chromium, 360 px et 1280 px) : à rappeler → fiche → `tel:` → noter sans échéance (refus, note conservée) → noter → retour fiche → Retour liste d'origine ; nouvelle demande notée → pastille 1 → 0 ; association d'un bien ; création d'un doublon (refus, nom conservé) puis d'un contact ; 0 débordement, 0 erreur JavaScript.
+
+## M1 — limites
+
+- Saisies en mémoire de la page seulement : un rechargement revient au jeu fictif (aucune donnée enregistrée ni envoyée).
+- Non construit : échéances de mandats dans l'agenda (R13), planification d'une visite avec heure, Publication et Site Internet (simulés). Téléphone Samsung réel et lecteur d'écran : NON TESTÉ.
