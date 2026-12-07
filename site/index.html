@@ -328,6 +328,9 @@
     if (!b || !b.adresse) return null;
     return 'geo:0,0?q=' + encodeURIComponent(b.adresse + ', ' + (b.commune || ''));
   }
+  function rappelsOuverts(m, idPersonne) {
+    return m.contacts.filter(function (c) { return c.personne === idPersonne && c.rappel; }).sort(function (x, y) { return x.rappel < y.rappel ? -1 : x.rappel > y.rappel ? 1 : 0; });
+  }
   // Noter un appel, un message ou une visite. L'échéance du prochain suivi est obligatoire (aucun contact ne reste sans suite).
   function noterContact(m, saisie) {
     var s = saisie || {}, erreurs = [];
@@ -339,17 +342,27 @@
     else if (!dateValide(s.rappel)) erreurs.push('Échéance invalide : utilisez une date du calendrier.');
     else if (s.rappel < m.aujourdHui) erreurs.push('L\'échéance ne peut pas être dans le passé.');
     if (s.note && String(s.note).length > 500) erreurs.push('Note trop longue (500 caractères au plus).');
+    // Seul le rappel concerné est traité ; les autres rappels de la personne gardent leur échéance et leur état.
+    var ouverts = p ? rappelsOuverts(m, p.id) : [], traite = null;
+    if (s.rappelTraite && s.rappelTraite !== 'aucun') {
+      traite = ouverts.filter(function (x) { return x.id === s.rappelTraite; })[0] || null;
+      if (!traite) erreurs.push('Le rappel choisi n\'est plus ouvert pour cette personne.');
+    } else if (!s.rappelTraite) {
+      // Sans choix explicite : un rappel lié à un autre bien n'est jamais concerné ; s'il en reste plusieurs, il faut choisir.
+      var candidats = ouverts.filter(function (x) { return !s.bien || !x.bien || x.bien === s.bien; });
+      if (candidats.length > 1) erreurs.push('Choisissez le rappel traité par ce contact.');
+      else traite = candidats[0] || null;
+    }
     if (erreurs.length) return { ok: false, erreurs: erreurs };
-    // Les rappels ouverts de cette personne sont traités par ce contact : ils sortent de la liste et des retards.
-    m.contacts.forEach(function (c) { if (c.personne === p.id && c.rappel) { c.rappelTraite = c.rappel; c.rappel = null; } });
-    var c = { id: prochainId(m, 'contacts', 'k'), type: s.type, personne: p.id, bien: s.bien && m.index.biens[s.bien] ? s.bien : null, date: m.aujourdHui, resultat: s.resultat, rappel: s.rappel, note: String(s.note || '').trim() };
+    if (traite) { traite.rappelTraite = traite.rappel; traite.rappel = null; }
+    var c = { id: prochainId(m, 'contacts', 'k'), type: s.type, personne: p.id, bien: s.bien && m.index.biens[s.bien] ? s.bien : (traite ? traite.bien : null), date: m.aujourdHui, resultat: s.resultat, rappel: s.rappel, note: String(s.note || '').trim() };
     m.contacts.push(c);
     m.index.contacts[c.id] = c;
     p.dernierContact = m.aujourdHui;
     if (p.etape === 'Nouvelle demande') p.etape = 'À rappeler';
     return { ok: true, contact: c };
   }
-  // Création d'un contact : acheteur ou estimation immobilière. Doublon refusé (nom ou téléphone), premier suivi obligatoire.
+  // Création d'un contact : acheteur ou estimation immobilière. Même téléphone : doublon refusé. Même nom seul : homonyme créé et signalé. Premier suivi obligatoire.
   function creerPersonne(m, saisie) {
     var s = saisie || {}, erreurs = [];
     var nom = String(s.nom || '').replace(/\s+/g, ' ').trim();
@@ -361,10 +374,11 @@
     else if (!dateValide(s.rappel)) erreurs.push('Date du premier suivi invalide.');
     else if (s.rappel < m.aujourdHui) erreurs.push('La date du premier suivi ne peut pas être dans le passé.');
     if (!erreurs.length) {
-      var existant = m.personnes.filter(function (p) { return normaliser(p.nom) === normaliser(nom) || chiffres(p.telephone) === chiffres(tel); })[0];
+      var existant = m.personnes.filter(function (p) { return chiffres(p.telephone) === chiffres(tel); })[0];
       if (existant) erreurs.push('Ce contact existe déjà : ' + existant.nom + '.');
     }
     if (erreurs.length) return { ok: false, erreurs: erreurs };
+    var homonyme = m.personnes.some(function (x) { return personneVisible(x) && normaliser(x.nom) === normaliser(nom); });
     var p = { id: prochainId(m, 'personnes', 'p'), nom: nom, telephone: tel, accordContact: !!s.accord, accordDepuis: s.accord ? m.aujourdHui : null, roles: [s.role], provenance: 'Saisie manuelle', premierContact: m.aujourdHui, dernierContact: m.aujourdHui, etat: 'active' };
     if (s.role === 'acquereur') p.etape = 'Nouvelle demande'; else p.etapeVendeur = 'Estimation à faire';
     m.personnes.push(p);
@@ -372,7 +386,7 @@
     var c = { id: prochainId(m, 'contacts', 'k'), type: 'Création', personne: p.id, bien: null, date: m.aujourdHui, resultat: null, rappel: s.rappel, note: String(s.note || '').trim() || 'Contact créé.' };
     m.contacts.push(c);
     m.index.contacts[c.id] = c;
-    return { ok: true, personne: p };
+    return { ok: true, personne: p, signalement: homonyme ? 'Attention : un autre contact porte le même nom.' : null };
   }
   // Lien acheteur–bien : un acheteur suit un ou plusieurs biens.
   function associerBien(m, idPersonne, idBien) {
@@ -424,7 +438,7 @@
     rechercher: rechercher, fiche: fiche, mandatDuBien: mandatDuBien, resoudreRoute: resoudreRoute,
     jourLocal: jourLocal, ecartJours: ecartJours,
     TYPES_CONTACT: TYPES_CONTACT, RESULTATS: RESULTATS, lienTelephone: lienTelephone, lienCarte: lienCarte,
-    noterContact: noterContact, creerPersonne: creerPersonne, associerBien: associerBien, biensSuivis: biensSuivis
+    rappelsOuverts: rappelsOuverts, noterContact: noterContact, creerPersonne: creerPersonne, associerBien: associerBien, biensSuivis: biensSuivis
   };
 })(typeof window !== 'undefined' ? window : globalThis);
   </script>
@@ -541,6 +555,8 @@
       var p = modele.index.personnes[r.id];
       if (!p || !M.fiche(modele, r.id)) return C.retour(r.retour) + C.titre('Fiche introuvable') + C.vide('Cette personne n\'existe pas dans la démonstration.');
       var h = C.retour(r.retour) + C.titre('Noter un contact — ' + p.nom) + C.zoneErreurs();
+      var ouverts = M.rappelsOuverts(modele, p.id);
+      if (ouverts.length) h += '<div class="champ"><label for="rappel-traite">Rappel traité par ce contact</label><select id="rappel-traite">' + (ouverts.length > 1 ? '<option value="">— Choisir —</option>' : '') + ouverts.map(function (c) { var b = c.bien ? modele.index.biens[c.bien] : null; return '<option value="' + esc(c.id) + '">' + esc(date(c.rappel) + ' — ' + (b ? b.titre + ' — ' : '') + (c.note || c.type)) + '</option>'; }).join('') + '<option value="aucun">Aucun (garder tous les rappels)</option></select></div>';
       h += '<div class="champ"><label for="type">Type</label><select id="type">' + options(M.TYPES_CONTACT, 'Appel') + '</select></div>';
       h += '<div class="champ"><label for="resultat">Résultat</label><select id="resultat">' + options(M.RESULTATS.Appel) + '</select></div>';
       h += '<div class="champ"><label for="note">Note (facultatif)</label><textarea id="note" maxlength="500"></textarea></div>';
@@ -592,7 +608,7 @@
     if (type) type.addEventListener('change', function () { document.getElementById('resultat').innerHTML = options(M.RESULTATS[type.value] || []); });
     var enr = document.getElementById('enregistrer');
     if (enr) enr.addEventListener('click', function () {
-      var res = M.noterContact(modele, { personne: r.id, type: valeur('type'), resultat: valeur('resultat'), note: valeur('note'), rappel: valeur('rappel') });
+      var res = M.noterContact(modele, { personne: r.id, type: valeur('type'), resultat: valeur('resultat'), note: valeur('note'), rappel: valeur('rappel'), rappelTraite: valeur('rappel-traite') });
       if (!res.ok) return afficherErreurs(res.erreurs);
       flash = 'Contact noté (' + res.contact.type + '). Prochain suivi le ' + date(res.contact.rappel) + '.';
       location.hash = r.retour;
@@ -601,7 +617,7 @@
     if (creer) creer.addEventListener('click', function () {
       var res = M.creerPersonne(modele, { nom: valeur('nom'), telephone: valeur('telephone'), role: valeur('role'), accord: valeur('accord'), rappel: valeur('rappel') });
       if (!res.ok) return afficherErreurs(res.erreurs);
-      flash = 'Contact créé. Premier suivi le ' + date(valeur('rappel')) + '.';
+      flash = 'Contact créé. Premier suivi le ' + date(valeur('rappel')) + '.' + (res.signalement ? ' ' + res.signalement : '');
       location.hash = '#/contacts/' + res.personne.id;
     });
     var asso = document.getElementById('associer');
