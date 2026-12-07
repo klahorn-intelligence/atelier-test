@@ -155,9 +155,9 @@ check('M1-15 relations toujours cohérentes après saisies', M.verifierRelations
 const c0 = m1.personnes.length;
 const nv1 = M.creerPersonne(m1, { nom: '', telephone: '12', role: '', rappel: '' });
 check('M1-16 création : champs obligatoires signalés, rien n\'est créé', !nv1.ok && nv1.erreurs.length === 4 && m1.personnes.length === c0, JSON.stringify(nv1.erreurs));
-const dbl1 = M.creerPersonne(m1, { nom: '  claire   DEMO ', telephone: '000 000 00 99', role: 'acquereur', rappel: '2026-12-07' });
+const dbl1 = M.creerPersonne(m1, { nom: '  claire   DEMO ', telephone: '0000000003', role: 'acquereur', rappel: '2026-12-07' });
 const dbl2 = M.creerPersonne(m1, { nom: 'Nouveau Nom', telephone: '0000000002', role: 'acquereur', rappel: '2026-12-07' });
-check('M1-17 doublon refusé (nom normalisé ou téléphone)', !dbl1.ok && !dbl2.ok && m1.personnes.length === c0 && /existe déjà/.test(dbl1.erreurs[0]));
+check('M1-17 doublon avéré refusé (même téléphone, avec ou sans même nom)', !dbl1.ok && !dbl2.ok && m1.personnes.length === c0 && /existe déjà/.test(dbl1.erreurs[0]));
 const nvA = M.creerPersonne(m1, { nom: 'Hugo Fictif', telephone: '000 000 00 08', role: 'acquereur', accord: true, rappel: '2026-12-07' });
 check('M1-18 acheteur créé : Nouvelle demande, premier suivi planifié, retrouvé par la recherche', nvA.ok && nvA.personne.etape === 'Nouvelle demande' && M.rappels(m1).some((x) => x.personne.id === nvA.personne.id) && M.rechercher(m1, 'hugo').length === 1 && M.pastilles(m1).nouvellesDemandes === 1);
 const nvE = M.creerPersonne(m1, { nom: 'Inès Exemple', telephone: '000 000 00 09', role: 'proprietaire', accord: false, rappel: '2026-12-09' });
@@ -175,6 +175,33 @@ check('M1-25 écrans noter et nouveau définis, champs étiquetés, erreurs anno
 check('M1-26 saisie invalide sans perte : les champs ne sont pas réaffichés en cas d\'erreur', /if \(!res\.ok\) return afficherErreurs\(res\.erreurs\);/.test(srcEcrans));
 check('M1-27 champs de saisie ≥ 44 px et texte ≥ 16 px', /input, select, textarea \{[^}]*min-height: var\(--cible\)[^}]*font-size: 1rem/.test(css));
 check('M1-28 le jeu fictif d\'origine n\'est pas modifié par les saisies', JSON.stringify(JSON.parse(srcDonnees)) === JSON.stringify(jeu) && jeu.contacts.length === 8);
+
+// Correction après refus du contrôleur — écart 1 : deux homonymes avec des numéros différents restent deux fiches.
+const mh = M.creer(JSON.parse(srcDonnees), JOUR);
+const hom = M.creerPersonne(mh, { nom: '  claire   DEMO ', telephone: '000 000 00 99', role: 'acquereur', rappel: '2026-12-07' });
+check('M1-29 homonyme (même nom, autre numéro) : créé et signalé, deux fiches distinctes', hom.ok && /même nom/.test(hom.signalement || '') && hom.personne.id !== 'p3' && M.fiche(mh, 'p3') && M.fiche(mh, hom.personne.id) && M.rechercher(mh, 'claire demo').length === 2 && mh.index.personnes.p3.telephone === '000 000 00 03');
+const sansHom = M.creerPersonne(mh, { nom: 'Hugo Fictif', telephone: '000 000 00 08', role: 'acquereur', rappel: '2026-12-07' });
+check('M1-30 aucun signalement sans homonyme ; signalement affiché à l\'écran', sansHom.ok && !sansHom.signalement && /res\.signalement/.test(srcEcrans));
+// Écart 2 : deux rappels pour deux biens, seul le rappel concerné est traité.
+function deuxRappels() {
+  const x = M.creer(JSON.parse(srcDonnees), JOUR);
+  const k = { id: 'k9', type: 'Appel', personne: 'p2', bien: 'b1', date: '2026-12-01', resultat: 'A répondu', rappel: '2026-12-04', note: 'Second bien.' };
+  x.contacts.push(k);
+  x.index.contacts.k9 = k;
+  return x;
+}
+const m2 = deuxRappels();
+const k9Avant = JSON.stringify(m2.index.contacts.k9);
+const t2 = M.noterContact(m2, { personne: 'p2', type: 'Appel', resultat: 'A répondu', rappel: '2026-12-10', rappelTraite: 'k2' });
+const r2 = M.rappels(m2).filter((x) => x.personne.id === 'p2');
+check('M1-31 deux rappels, deux biens : le premier traité et replanifié sur son bien', t2.ok && t2.contact.bien === 'b2' && m2.index.contacts.k2.rappel === null && m2.index.contacts.k2.rappelTraite === '2026-12-03' && r2.some((x) => x.contact.id === t2.contact.id && x.date === '2026-12-10' && x.groupe === 'avenir'));
+check('M1-32 le second rappel reste actif, échéance et état inchangés (toujours en retard)', JSON.stringify(m2.index.contacts.k9) === k9Avant && r2.length === 2 && r2.some((x) => x.contact.id === 'k9' && x.date === '2026-12-04' && x.groupe === 'retard') && M.pastilles(m2).enRetard === 1);
+const m3 = deuxRappels(), etat3 = JSON.stringify(m3.contacts);
+const base3 = { personne: 'p2', type: 'Appel', resultat: 'A répondu', rappel: '2026-12-10' };
+check('M1-33 plusieurs rappels sans choix, ou rappel d\'une autre personne : refus, rien ne change', !M.noterContact(m3, base3).ok && !M.noterContact(m3, { ...base3, rappelTraite: 'k3' }).ok && JSON.stringify(m3.contacts) === etat3);
+check('M1-34 bien précisé : seul le rappel de ce bien est traité', M.noterContact(m3, { ...base3, bien: 'b1' }).ok && m3.index.contacts.k9.rappel === null && m3.index.contacts.k2.rappel === '2026-12-03');
+const m4 = deuxRappels();
+check('M1-35 « Aucun » : les deux rappels restent ouverts ; choix proposé à l\'écran', M.noterContact(m4, { ...base3, rappelTraite: 'aucun' }).ok && m4.index.contacts.k9.rappel === '2026-12-04' && m4.index.contacts.k2.rappel === '2026-12-03' && srcEcrans.includes('<label for="rappel-traite">') && /rappelTraite: valeur\('rappel-traite'\)/.test(srcEcrans));
 
 if (failed) { console.log(`${failed} échec(s) sur ${total}`); process.exit(1); }
 console.log(`${total}/${total} PASS`);
