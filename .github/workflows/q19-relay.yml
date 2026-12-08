@@ -1,0 +1,23 @@
+name: Q19 relais GitHub
+
+on:
+  push:
+    branches: [q19-test-relais-20261208]
+    paths: [.github/workflows/q19-relay.yml]
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+jobs:
+  relay:
+    if: >-
+      github.event_name == 'push' ||
+      (github.event.issue.pull_request &&
+       github.event.comment.author_association == 'OWNER' &&
+       github.event.comment.body == 'Q19 TEST REFUS FICTIF')
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - name: Confirmer le relais de test
+        run: printf '%s\n' 'Q19 : relais GitHub reçu'
