@@ -20,4 +20,5 @@ jobs:
     timeout-minutes: 1
     steps:
       - name: Confirmer le relais de test
-        run: printf '%s\n' 'Q19 : relais GitHub reçu'
+        run: |
+          printf '%s\n' 'Q19 : relais GitHub reçu'
