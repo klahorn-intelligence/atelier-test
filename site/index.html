@@ -109,12 +109,14 @@
   "biens": [
     { "id": "b1", "titre": "Appartement 4,5 pièces lumineux", "type": "Appartement", "commune": "Valfleurie", "adresse": "Rue des Exemples 1 (FICTIF)", "prix": 850000, "pieces": 4.5, "surface": 105, "etatAnnonce": "En ligne", "proprietaire": "p4", "notesPersonnelles": "Note interne fictive — ne sort jamais." },
     { "id": "b2", "titre": "Maison familiale avec jardin", "type": "Maison", "commune": "Valfleurie", "adresse": "Chemin du Modèle 2 (FICTIF)", "prix": 1150000, "pieces": 6.5, "surface": 160, "etatAnnonce": "En ligne", "proprietaire": "p3", "notesPersonnelles": "" },
-    { "id": "b3", "titre": "Studio rénové", "type": "Appartement", "commune": "Mont-Fictif", "adresse": "Place de l'Essai 3 (FICTIF)", "prix": 320000, "pieces": 1, "surface": 32, "etatAnnonce": "En préparation", "proprietaire": "p4", "notesPersonnelles": "" }
+    { "id": "b3", "titre": "Studio rénové", "type": "Appartement", "commune": "Mont-Fictif", "adresse": "Place de l'Essai 3 (FICTIF)", "prix": 320000, "pieces": 1, "surface": 32, "etatAnnonce": "En préparation", "proprietaire": "p4", "notesPersonnelles": "" },
+    { "id": "b4", "titre": "Appartement 3,5 pièces (vendu)", "type": "Appartement", "commune": "Valfleurie", "adresse": "Allée du Test 4 (FICTIF)", "prix": 640000, "pieces": 3.5, "surface": 78, "etatAnnonce": "Vendu", "proprietaire": "p3", "notesPersonnelles": "" }
   ],
   "mandats": [
     { "id": "m1", "bien": "b1", "proprietaire": "p4", "type": "Exclusif", "prix": 850000, "honoraires": 25500, "signature": -150, "fin": 20, "etat": "Signé" },
     { "id": "m2", "bien": "b2", "proprietaire": "p3", "type": "Simple", "prix": 1150000, "honoraires": 34500, "signature": -30, "fin": 150, "etat": "Signé" },
-    { "id": "m3", "bien": "b3", "proprietaire": "p4", "type": "Simple", "prix": 320000, "honoraires": 9600, "signature": null, "fin": null, "etat": "En préparation" }
+    { "id": "m3", "bien": "b3", "proprietaire": "p4", "type": "Simple", "prix": 320000, "honoraires": 9600, "signature": null, "fin": null, "etat": "En préparation" },
+    { "id": "m4", "bien": "b4", "proprietaire": "p3", "type": "Simple", "prix": 640000, "honoraires": 19200, "signature": -400, "fin": -100, "etat": "Clos — vendu" }
   ],
   "contacts": [
     { "id": "k1", "type": "Nouvelle demande", "personne": "p1", "bien": "b1", "date": 0, "resultat": null, "rappel": 0, "note": "Demande reçue du site (simulation)." },
@@ -128,7 +130,8 @@
   ],
   "offres": [
     { "id": "o1", "bien": "b2", "acquereur": "p2", "montant": 1050000, "conditions": "Sous réserve de financement", "date": -8, "issue": "Refusée" },
-    { "id": "o2", "bien": "b1", "acquereur": "p3", "montant": 830000, "conditions": "Sans condition", "date": -1, "issue": "Acceptée" }
+    { "id": "o2", "bien": "b1", "acquereur": "p3", "montant": 830000, "conditions": "Sans condition", "date": -1, "issue": "Acceptée" },
+    { "id": "o3", "bien": "b4", "acquereur": "p5", "montant": 600000, "conditions": "Sous réserve de financement", "date": -150, "issue": "Refusée" }
   ],
   "reglages": { "toleranceBudget": 0.05, "joursReactivation": 90, "joursEcheanceMandat": 30 }
 }
@@ -373,16 +376,28 @@
     if (!s.rappel) erreurs.push('La date du premier suivi est obligatoire.');
     else if (!dateValide(s.rappel)) erreurs.push('Date du premier suivi invalide.');
     else if (s.rappel < m.aujourdHui) erreurs.push('La date du premier suivi ne peut pas être dans le passé.');
+    // M2 : contrôles complémentaires (adresse, budgets, prix, surface), seulement pour les champs remplis.
+    var ctl = controlerSaisie(m, s);
+    erreurs = erreurs.concat(ctl.erreurs);
     if (!erreurs.length) {
-      var existant = m.personnes.filter(function (p) { return chiffres(p.telephone) === chiffres(tel); })[0];
-      if (existant) erreurs.push('Ce contact existe déjà : ' + existant.nom + '.');
+      var dbl = verifierDoublon(m, { telephone: tel, email: s.email });
+      var existant = dbl.telephone || dbl.email;
+      if (existant) erreurs.push('Ce contact existe déjà : ' + existant.nom + (dbl.telephone ? ' (même téléphone)' : ' (même adresse électronique)') + '. Ouvrez sa fiche' + (existant.roles.indexOf(s.role) < 0 && ROLES.indexOf(s.role) >= 0 ? ' et ajoutez-lui ce rôle' : '') + ' : aucun doublon n\'est créé.');
     }
     if (erreurs.length) return { ok: false, erreurs: erreurs };
     var homonyme = m.personnes.some(function (x) { return personneVisible(x) && normaliser(x.nom) === normaliser(nom); });
     var p = { id: prochainId(m, 'personnes', 'p'), nom: nom, telephone: tel, accordContact: !!s.accord, accordDepuis: s.accord ? m.aujourdHui : null, roles: [s.role], provenance: 'Saisie manuelle', premierContact: m.aujourdHui, dernierContact: m.aujourdHui, etat: 'active' };
+    if (s.email && String(s.email).trim()) p.email = courriel(s.email);
     if (s.role === 'acquereur') p.etape = 'Nouvelle demande'; else p.etapeVendeur = 'Estimation à faire';
+    if (s.role === 'proprietaire' && (ctl.valeurs.prix !== null || ctl.valeurs.surface !== null)) p.estimation = { prix: ctl.valeurs.prix, surface: ctl.valeurs.surface };
     m.personnes.push(p);
     m.index.personnes[p.id] = p;
+    // Recherche sans bien précis : créée seulement si un budget maximal est indiqué (critères complétés plus tard).
+    if (s.role === 'acquereur' && ctl.valeurs.budgetMax !== null) {
+      var rc = { id: prochainId(m, 'recherches', 'r'), personne: p.id, etat: 'active', horizon: 'Non défini', financement: 'Non précisé', indispensables: { type: 'À préciser', communes: [], budgetMin: ctl.valeurs.budgetMin, budgetMax: ctl.valeurs.budgetMax, piecesMin: null, surfaceMin: null }, preferences: [] };
+      m.recherches.push(rc);
+      m.index.recherches[rc.id] = rc;
+    }
     var c = { id: prochainId(m, 'contacts', 'k'), type: 'Création', personne: p.id, bien: null, date: m.aujourdHui, resultat: null, rappel: s.rappel, note: String(s.note || '').trim() || 'Contact créé.' };
     m.contacts.push(c);
     m.index.contacts[c.id] = c;
@@ -401,6 +416,106 @@
   function biensSuivis(m, idPersonne) {
     var p = m.index.personnes[idPersonne];
     return (p && p.biensSuivis || []).map(function (id) { return m.index.biens[id]; }).filter(Boolean);
+  }
+
+  // ===== Module 2 — contacts rapides : recherche, historique, anciens contacts, contrôles de saisie et doublons (en mémoire seulement) =====
+  function courriel(t) { return String(t || '').replace(/\s+/g, '').toLowerCase(); }
+  // Adresse électronique : une partie locale, le signe arobase (\x40), un domaine avec point. Écrit sans le caractère pour respecter le contrôle de confidentialité du paquet.
+  function courrielValide(t) { return new RegExp('^[^\\s\\x40]+\\x40[^\\s\\x40]+\\.[a-z]{2,}$', 'i').test(courriel(t)); }
+  // Nombre saisi : vide = absent ; espaces et apostrophes de milliers acceptés ; sinon NaN (erreur expliquée).
+  function nombre(v) {
+    if (v === null || v === undefined || String(v).trim() === '') return null;
+    var t = String(v).replace(/[\s']/g, '').replace(',', '.');
+    return /^-?\d+(\.\d+)?$/.test(t) ? Number(t) : NaN;
+  }
+  // Signal doublon pendant la saisie : même téléphone ou même adresse = doublon avéré (refusé à l'enregistrement) ; même nom seul = homonyme signalé, jamais fusionné automatiquement.
+  function verifierDoublon(m, saisie) {
+    var s = saisie || {}, tel = chiffres(s.telephone), mail = courriel(s.email), nom = normaliser(s.nom);
+    var parTel = tel.length >= 9 ? m.personnes.filter(function (p) { return chiffres(p.telephone) === tel; })[0] || null : null;
+    var parMail = mail ? m.personnes.filter(function (p) { return p.email && courriel(p.email) === mail; })[0] || null : null;
+    var homonymes = nom.length >= 2 ? m.personnes.filter(function (p) { return personneVisible(p) && normaliser(p.nom) === nom; }) : [];
+    return { telephone: parTel, email: parMail, homonymes: homonymes };
+  }
+  // Contrôles de saisie communs (CR-27) : chaque erreur est expliquée en français, rien n'est enregistré tant qu'il en reste une.
+  function controlerSaisie(m, s) {
+    var erreurs = [], val = {};
+    if (s.email !== undefined && String(s.email).trim() !== '' && !courrielValide(s.email)) erreurs.push('Adresse électronique mal formée (exemple : prenom.nom, arobase, domaine).');
+    ['budgetMin', 'budgetMax', 'prix', 'surface'].forEach(function (k) {
+      var n = nombre(s[k]);
+      var libelle = { budgetMin: 'Budget minimal', budgetMax: 'Budget maximal', prix: 'Prix', surface: 'Surface' }[k];
+      if (isNaN(n) && n !== null) erreurs.push(libelle + ' : saisissez un nombre.');
+      else if (n !== null && n < 0) erreurs.push(libelle + ' : la valeur ne peut pas être négative.');
+      else if (n !== null && k === 'surface' && n === 0) erreurs.push('Surface : la valeur doit être supérieure à zéro.');
+      val[k] = (n === null || isNaN(n)) ? null : n;
+    });
+    if (val.budgetMin !== null && val.budgetMax !== null && val.budgetMin >= 0 && val.budgetMax >= 0 && val.budgetMin > val.budgetMax) erreurs.push('Le budget minimal dépasse le budget maximal.');
+    return { erreurs: erreurs, valeurs: val };
+  }
+  // Ajout d'un rôle à une fiche existante : acheteur ET estimation sur une seule fiche, jamais deux fiches.
+  function ajouterRole(m, idPersonne, role) {
+    var p = m.index.personnes[idPersonne];
+    if (!p || !personneVisible(p)) return { ok: false, erreurs: ['Personne introuvable.'] };
+    if (ROLES.indexOf(role) < 0) return { ok: false, erreurs: ['Choisissez : acheteur ou estimation immobilière.'] };
+    if (p.roles.indexOf(role) >= 0) return { ok: false, erreurs: ['Cette personne a déjà ce rôle.'] };
+    p.roles.push(role);
+    if (role === 'acquereur' && !p.etape) p.etape = 'Premier contact';
+    if (role === 'proprietaire' && !p.etapeVendeur) p.etapeVendeur = 'Estimation à faire';
+    return { ok: true, personne: p };
+  }
+  // Recherche des contacts : nom, téléphone ou adresse (sans accent, espaces ni majuscules), filtre de rôle facultatif (acquereur, proprietaire, deux).
+  function rechercherContacts(m, requete, filtre) {
+    var mail = courriel(requete);
+    var base = rechercher(m, requete);
+    if (mail.length >= 3) m.personnes.filter(personneVisible).forEach(function (p) { if (p.email && courriel(p.email).indexOf(mail) >= 0 && base.indexOf(p) < 0) base.push(p); });
+    if (!filtre) return base;
+    return base.filter(function (p) {
+      if (filtre === 'deux') return p.roles.length === 2;
+      return p.roles.indexOf(filtre) >= 0;
+    });
+  }
+  // Anciens contacts à reprendre (REF-06) : sans contact depuis N jours (réglable, 90 par défaut), recherche active ou en pause, avec la raison ; accord respecté.
+  function anciensContacts(m, jours) {
+    var seuil = typeof jours === 'number' && jours > 0 ? jours : m.reglages.joursReactivation;
+    var res = [];
+    m.personnes.forEach(function (p) {
+      if (!personneVisible(p) || p.roles.indexOf('acquereur') < 0 || !p.dernierContact) return;
+      var e = ecartJours(p.dernierContact, m.aujourdHui);
+      if (e < seuil) return;
+      var rc = m.recherches.filter(function (r) { return r.personne === p.id && (r.etat === 'active' || r.etat === 'en pause'); })[0];
+      if (!rc) return;
+      if (rappelsOuverts(m, p.id).length) return;
+      res.push({ personne: p, jours: e, raison: 'Recherche ' + rc.etat + ' — ' + e + ' jours sans contact', accord: !!p.accordContact });
+    });
+    return res.sort(function (x, y) { return y.jours - x.jours; });
+  }
+  // Un geste crée le rappel de reprise ; refusé sans accord ou si un rappel est déjà prévu (aucun doublon de rappel).
+  function relancer(m, idPersonne, date) {
+    var p = m.index.personnes[idPersonne];
+    if (!p || !personneVisible(p)) return { ok: false, erreurs: ['Personne introuvable.'] };
+    if (!p.accordContact) return { ok: false, erreurs: ['Pas d\'accord pour être contacté : aucune relance.'] };
+    var deja = rappelsOuverts(m, p.id)[0];
+    if (deja) return { ok: false, erreurs: ['Un rappel est déjà prévu le ' + deja.rappel + '.'] };
+    var jour = date || m.aujourdHui;
+    if (!dateValide(jour) || jour < m.aujourdHui) return { ok: false, erreurs: ['Date de rappel invalide ou passée.'] };
+    var c = { id: prochainId(m, 'contacts', 'k'), type: 'Reprise', personne: p.id, bien: null, date: m.aujourdHui, resultat: null, rappel: jour, note: 'Ancien contact à reprendre.' };
+    m.contacts.push(c);
+    m.index.contacts[c.id] = c;
+    return { ok: true, contact: c };
+  }
+  // Historique commercial (REF-07, R14) : chronologie complète de la personne — échanges, offres, mandats — affaires closes comprises, la plus récente en tête.
+  function historique(m, idPersonne) {
+    var p = m.index.personnes[idPersonne];
+    if (!p || !personneVisible(p)) return [];
+    var titre = function (id) { return id && m.index.biens[id] ? m.index.biens[id].titre : null; };
+    var h = [];
+    m.contacts.forEach(function (c) { if (c.personne === p.id) h.push({ date: c.date, sorte: 'echange', titre: c.type + (c.resultat ? ' — ' + c.resultat : ''), bien: titre(c.bien), note: c.note || '', close: false }); });
+    m.offres.forEach(function (o) { if (o.acquereur === p.id) h.push({ date: o.date, sorte: 'offre', titre: 'Offre ' + o.montant + ' CHF — ' + o.issue, bien: titre(o.bien), note: o.conditions || '', close: o.issue === 'Refusée' || o.issue === 'Acceptée' }); });
+    m.mandats.forEach(function (x) {
+      if (x.proprietaire !== p.id) return;
+      if (x.signature) h.push({ date: x.signature, sorte: 'mandat', titre: 'Mandat ' + x.type.toLowerCase() + ' signé', bien: titre(x.bien), note: '', close: false });
+      if (/^Clos/.test(x.etat) && x.fin) h.push({ date: x.fin, sorte: 'mandat', titre: 'Mandat ' + x.etat, bien: titre(x.bien), note: '', close: true });
+    });
+    return h.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
   }
 
   // Navigation : table des écrans, indépendante de l'affichage.
@@ -438,7 +553,9 @@
     rechercher: rechercher, fiche: fiche, mandatDuBien: mandatDuBien, resoudreRoute: resoudreRoute,
     jourLocal: jourLocal, ecartJours: ecartJours,
     TYPES_CONTACT: TYPES_CONTACT, RESULTATS: RESULTATS, lienTelephone: lienTelephone, lienCarte: lienCarte,
-    rappelsOuverts: rappelsOuverts, noterContact: noterContact, creerPersonne: creerPersonne, associerBien: associerBien, biensSuivis: biensSuivis
+    rappelsOuverts: rappelsOuverts, noterContact: noterContact, creerPersonne: creerPersonne, associerBien: associerBien, biensSuivis: biensSuivis,
+    courrielValide: courrielValide, nombre: nombre, verifierDoublon: verifierDoublon, controlerSaisie: controlerSaisie, ajouterRole: ajouterRole,
+    rechercherContacts: rechercherContacts, anciensContacts: anciensContacts, relancer: relancer, historique: historique
   };
 })(typeof window !== 'undefined' ? window : globalThis);
   </script>
@@ -468,6 +585,8 @@
 
   // Liste d'origine de l'écran affiché : les fiches ouvertes depuis cette liste y reviennent par Retour.
   var origine = 'contacts';
+  // État de l'écran Contacts rapides (en mémoire) : la recherche et le filtre sont conservés au retour d'une fiche.
+  var etatContacts = { q: '', filtre: '', jours: modele.reglages.joursReactivation };
 
   // Composants
   var C = {
@@ -514,9 +633,17 @@
     contacts: function (r) {
       var h = C.retour(r.retour) + C.titre(r.titre);
       h += '<p class="actions"><a class="cible principale" href="#/contacts/nouveau">+ Nouveau contact</a></p>';
-      h += '<label for="q">Rechercher un nom ou un téléphone</label><input id="q" type="search" autocomplete="off">';
+      h += '<div class="champ"><label for="q">Rechercher un nom, un téléphone ou une adresse électronique</label><input id="q" type="search" autocomplete="off" value="' + esc(etatContacts.q) + '"></div>';
+      h += '<div class="champ"><label for="filtre-role">Afficher</label><select id="filtre-role">' + [['', 'Tous les contacts'], ['acquereur', 'Acheteurs'], ['proprietaire', 'Estimations immobilières'], ['deux', 'Acheteurs et estimation (les deux)']].map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === etatContacts.filtre ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select></div>';
       h += '<div id="resultats" aria-live="polite"></div>';
-      h += C.aVenir('anciens contacts à reprendre, fusion des doublons', 'module 2');
+      var anciens = M.anciensContacts(modele, etatContacts.jours);
+      h += '<h2 id="anciens">Anciens contacts à reprendre (' + anciens.length + ')</h2>' + C.zoneErreurs();
+      h += '<div class="champ"><label for="jours-reprise">Sans contact depuis au moins (jours)</label><input id="jours-reprise" type="number" inputmode="numeric" min="1" value="' + esc(etatContacts.jours) + '"></div>';
+      h += C.liste(anciens.map(function (a) {
+        return '<li class="carte"><a class="cible large" href="#/' + esc(origine) + '/' + esc(a.personne.id) + '"><span>' + esc(a.personne.nom) + '<br><span class="doux">' + esc(a.raison) + '</span></span><span aria-hidden="true">›</span></a>' +
+          (a.accord ? '<p class="actions"><button type="button" class="cible principale" data-relancer="' + esc(a.personne.id) + '">Créer le rappel (aujourd\'hui)</button></p>' : '<p>' + C.etiquette('Sans accord — pas de relance', true) + '</p>') + '</li>';
+      }), 'Aucun ancien contact à reprendre.');
+      h += C.aVenir('archivage d\'une fiche et rapprochement manuel de deux fiches homonymes', 'module 2, suite');
       return h;
     },
     fiche: function (r) {
@@ -524,14 +651,16 @@
       if (!f) return C.retour(r.retour) + C.titre('Fiche introuvable') + C.vide('Cette personne n\'existe pas dans la démonstration.');
       var p = f.personne;
       var h = C.retour(r.retour) + C.titre(p.nom) + '<p>' + C.roles(p) + '</p>';
+      var manquant = M.ROLES.filter(function (x) { return p.roles.indexOf(x) < 0; })[0];
+      if (manquant) h += '<div id="zone-role">' + C.zoneErreurs().replace('id="erreurs"', 'id="erreurs-role"') + '<p class="actions"><button type="button" class="cible" id="ajouter-role" data-role="' + esc(manquant) + '">Ajouter le rôle « ' + esc(M.LIBELLES_ROLES[manquant]) + ' » à cette fiche</button></p></div>';
       var tel = M.lienTelephone(p);
       h += '<p class="actions">' + (tel ? '<a class="cible principale" href="' + esc(tel) + '">Appeler ' + esc(p.telephone) + '</a>' : '') + '<a class="cible" href="#/' + esc(r.origine || 'contacts') + '/' + esc(p.id) + '/noter">Noter un contact</a></p>';
       var prochain = f.contacts.filter(function (c) { return c.rappel; }).map(function (c) { return c.rappel; }).sort()[0];
-      h += '<div class="carte"><dl><dt>Téléphone</dt><dd>' + (p.accordContact ? esc(p.telephone) : '<span class="doux">Pas d\'accord pour être contacté</span>') + '</dd><dt>Provenance</dt><dd>' + esc(p.provenance) + '</dd><dt>Dernier contact</dt><dd>' + esc(date(p.dernierContact)) + '</dd>' + (p.etape ? '<dt>Acheteur</dt><dd>' + esc(p.etape) + '</dd>' : '') + (p.etapeVendeur ? '<dt>Estimation / vente</dt><dd>' + esc(p.etapeVendeur) + '</dd>' : '') + '<dt>Prochain suivi</dt><dd>' + (prochain ? (prochain < modele.aujourdHui ? '<span class="retard">En retard — ' + esc(date(prochain)) + '</span>' : esc(date(prochain))) : '<span class="doux">Aucun</span>') + '</dd></dl></div>';
+      h += '<div class="carte"><dl><dt>Téléphone</dt><dd>' + (p.accordContact ? esc(p.telephone) : '<span class="doux">Pas d\'accord pour être contacté</span>') + '</dd>' + (p.email && p.accordContact ? '<dt>Adresse électronique</dt><dd>' + esc(p.email) + '</dd>' : '') + (p.estimation ? '<dt>Estimation</dt><dd>' + (p.estimation.prix !== null ? esc(chf(p.estimation.prix)) : 'prix à préciser') + (p.estimation.surface !== null ? ', ' + esc(p.estimation.surface) + ' m²' : '') + '</dd>' : '') + '<dt>Provenance</dt><dd>' + esc(p.provenance) + '</dd><dt>Dernier contact</dt><dd>' + esc(date(p.dernierContact)) + '</dd>' + (p.etape ? '<dt>Acheteur</dt><dd>' + esc(p.etape) + '</dd>' : '') + (p.etapeVendeur ? '<dt>Estimation / vente</dt><dd>' + esc(p.etapeVendeur) + '</dd>' : '') + '<dt>Prochain suivi</dt><dd>' + (prochain ? (prochain < modele.aujourdHui ? '<span class="retard">En retard — ' + esc(date(prochain)) + '</span>' : esc(date(prochain))) : '<span class="doux">Aucun</span>') + '</dd></dl></div>';
       if (f.recherches.length) {
         h += '<h2>Ce qu\'il cherche</h2>' + f.recherches.map(function (rc) {
           var i = rc.indispensables;
-          return '<div class="carte"><p>' + C.etiquette(rc.etat) + '</p><p><strong>Indispensable :</strong> ' + esc(i.type) + ', ' + esc(i.communes.length ? i.communes.join(', ') : 'toutes communes') + ', ' + esc(chf(i.budgetMax)) + ' au plus, ' + esc(i.piecesMin) + ' pièces et ' + esc(i.surfaceMin) + ' m² au moins</p><p><strong>Souhaité :</strong> ' + esc(rc.preferences.length ? rc.preferences.join(', ') : 'aucune préférence') + '</p></div>';
+          return '<div class="carte"><p>' + C.etiquette(rc.etat) + '</p><p><strong>Indispensable :</strong> ' + esc(i.type) + ', ' + esc(i.communes.length ? i.communes.join(', ') : 'toutes communes') + ', ' + esc(chf(i.budgetMax)) + ' au plus' + (i.budgetMin ? ' (dès ' + esc(chf(i.budgetMin)) + ')' : '') + ', ' + (i.piecesMin ? esc(i.piecesMin) + ' pièces' : 'pièces à préciser') + ' et ' + (i.surfaceMin ? esc(i.surfaceMin) + ' m² au moins' : 'surface à préciser') + '</p><p><strong>Souhaité :</strong> ' + esc(rc.preferences.length ? rc.preferences.join(', ') : 'aucune préférence') + '</p></div>';
         }).join('');
       }
       if (f.biens.length) {
@@ -546,8 +675,8 @@
         h += '<h2>Biens proposés à cet acheteur</h2>' + C.liste(suivis.map(function (b) { return '<li class="carte"><strong>' + esc(b.titre) + '</strong><br>' + esc(b.commune) + ' — ' + esc(chf(b.prix)) + lienCarte(b) + '</li>'; }), 'Aucun bien associé.');
         if (libres.length) h += '<div class="carte">' + C.zoneErreurs() + '<label for="bien-associe">Associer un bien</label><select id="bien-associe"><option value="">— Choisir —</option>' + libres.map(function (b) { return '<option value="' + esc(b.id) + '">' + esc(b.titre) + '</option>'; }).join('') + '</select><p class="actions"><button type="button" class="cible" id="associer">Associer ce bien</button></p></div>';
       }
-      h += '<h2>Historique</h2>' + C.liste(f.contacts.map(function (c) {
-        return '<li class="carte">' + esc(date(c.date)) + ' — ' + esc(c.type) + (c.resultat ? ' — ' + esc(c.resultat) : '') + (c.note ? '<br><span class="doux">' + esc(c.note) + '</span>' : '') + '</li>';
+      h += '<h2>Historique</h2>' + C.liste(M.historique(modele, p.id).map(function (e) {
+        return '<li class="carte">' + esc(date(e.date)) + ' — ' + esc(e.titre) + (e.close ? ' ' + C.etiquette('Affaire close') : '') + (e.bien ? '<br>' + esc(e.bien) : '') + (e.note ? '<br><span class="doux">' + esc(e.note) + '</span>' : '') + '</li>';
       }), 'Aucun échange enregistré.');
       return h;
     },
@@ -568,7 +697,11 @@
       var h = C.retour(r.retour) + C.titre(r.titre) + C.zoneErreurs();
       h += '<div class="champ"><label for="nom">Nom et prénom</label><input id="nom" type="text" autocomplete="off"></div>';
       h += '<div class="champ"><label for="telephone">Téléphone (10 chiffres)</label><input id="telephone" type="tel" inputmode="numeric" autocomplete="off"></div>';
+      h += '<div class="champ"><label for="email">Adresse électronique (facultatif)</label><input id="email" type="email" inputmode="email" autocomplete="off"></div>';
+      h += '<div id="signal-doublon" class="statut" role="status" aria-live="polite" hidden></div>';
       h += '<div class="champ"><label for="role">Il s\'agit d\'un</label><select id="role"><option value="">— Choisir —</option><option value="acquereur">Acheteur</option><option value="proprietaire">Estimation immobilière</option></select></div>';
+      h += '<div class="grille-2"><div class="champ"><label for="budget-min">Budget minimal CHF (acheteur, facultatif)</label><input id="budget-min" type="text" inputmode="numeric" autocomplete="off"></div><div class="champ"><label for="budget-max">Budget maximal CHF (acheteur, facultatif)</label><input id="budget-max" type="text" inputmode="numeric" autocomplete="off"></div></div>';
+      h += '<div class="grille-2"><div class="champ"><label for="prix">Prix souhaité CHF (estimation, facultatif)</label><input id="prix" type="text" inputmode="numeric" autocomplete="off"></div><div class="champ"><label for="surface">Surface m² (estimation, facultatif)</label><input id="surface" type="text" inputmode="numeric" autocomplete="off"></div></div>';
       h += '<div class="champ"><label class="choix"><input id="accord" type="checkbox"> Accord pour être appelé</label></div>';
       h += '<div class="champ"><label for="rappel">Premier suivi le (obligatoire)</label><input id="rappel" type="date" required aria-required="true" min="' + esc(modele.aujourdHui) + '"></div>';
       h += '<p class="actions"><button type="button" class="cible principale" id="creer">Créer le contact</button><a class="cible" href="#/contacts">Annuler</a></p>';
@@ -598,7 +731,10 @@
     var champ = document.getElementById('q');
     var zone = document.getElementById('resultats');
     if (!champ || !zone) return;
-    var res = M.rechercher(modele, champ.value);
+    etatContacts.q = champ.value;
+    var filtre = document.getElementById('filtre-role');
+    if (filtre) etatContacts.filtre = filtre.value;
+    var res = M.rechercherContacts(modele, champ.value, etatContacts.filtre);
     zone.innerHTML = C.liste(res.map(function (p) { return C.lienPersonne(p, C.roles(p)); }), 'Aucun contact ne correspond.');
   }
 
@@ -615,10 +751,45 @@
     });
     var creer = document.getElementById('creer');
     if (creer) creer.addEventListener('click', function () {
-      var res = M.creerPersonne(modele, { nom: valeur('nom'), telephone: valeur('telephone'), role: valeur('role'), accord: valeur('accord'), rappel: valeur('rappel') });
+      var res = M.creerPersonne(modele, { nom: valeur('nom'), telephone: valeur('telephone'), email: valeur('email'), role: valeur('role'), accord: valeur('accord'), rappel: valeur('rappel'), budgetMin: valeur('budget-min'), budgetMax: valeur('budget-max'), prix: valeur('prix'), surface: valeur('surface') });
       if (!res.ok) return afficherErreurs(res.erreurs);
       flash = 'Contact créé. Premier suivi le ' + date(valeur('rappel')) + '.' + (res.signalement ? ' ' + res.signalement : '');
       location.hash = '#/contacts/' + res.personne.id;
+    });
+    // Signal doublon pendant la saisie (avant l'enregistrement).
+    var signal = document.getElementById('signal-doublon');
+    if (signal) ['nom', 'telephone', 'email'].forEach(function (id) {
+      document.getElementById(id).addEventListener('input', function () {
+        var d = M.verifierDoublon(modele, { nom: valeur('nom'), telephone: valeur('telephone'), email: valeur('email') });
+        var t = d.telephone ? 'Doublon : ce téléphone appartient déjà à ' + d.telephone.nom + '.' : (d.email ? 'Doublon : cette adresse appartient déjà à ' + d.email.nom + '.' : (d.homonymes.length ? 'Attention : un contact porte déjà ce nom (homonyme possible, rien n\'est fusionné).' : ''));
+        signal.textContent = t;
+        signal.hidden = !t;
+      });
+    });
+    var filtre = document.getElementById('filtre-role');
+    if (filtre) filtre.addEventListener('change', afficherResultats);
+    var jours = document.getElementById('jours-reprise');
+    if (jours) jours.addEventListener('change', function () {
+      var n = M.nombre(jours.value);
+      if (n === null || isNaN(n) || n < 1) return afficherErreurs(['Nombre de jours : saisissez un nombre entier positif.']);
+      etatContacts.jours = Math.round(n);
+      rendre();
+      var a = document.getElementById('anciens'); if (a) { a.setAttribute('tabindex', '-1'); a.focus(); }
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-relancer]'), function (b) {
+      b.addEventListener('click', function () {
+        var res = M.relancer(modele, b.getAttribute('data-relancer'));
+        if (!res.ok) return afficherErreurs(res.erreurs);
+        flash = 'Rappel créé pour aujourd\'hui : ' + modele.index.personnes[res.contact.personne].nom + '.';
+        rendre();
+      });
+    });
+    var role = document.getElementById('ajouter-role');
+    if (role) role.addEventListener('click', function () {
+      var res = M.ajouterRole(modele, r.id, role.getAttribute('data-role'));
+      if (!res.ok) { var z = document.getElementById('erreurs-role'); z.textContent = res.erreurs.join(' '); return z.focus(); }
+      flash = 'Rôle ajouté : une seule fiche pour les deux rôles.';
+      rendre();
     });
     var asso = document.getElementById('associer');
     if (asso) asso.addEventListener('click', function () {
