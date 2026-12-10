@@ -6,7 +6,8 @@ Toutes les données du dépôt sont FICTIVES. Le registre détaillé des échang
 | Module | Mission | Branche | SHA de tête | ci | Avis du contrôleur | Fusion (SHA) | Contrôle en ligne |
 |---|---|---|---|---|---|---|---|
 | M0 socle technique | Mission M0 | m0-socle | 4a0dc27 | success | VALIDÉ 4a0dc27 | 90f623a | version.json = 90f623a |
-| M1 rappels et agenda (démo prioritaire) | Mission M1 | m1 | 813347f, puis correction (SHA dans la PR) | success (813347f) | REFUSÉ 813347f, corrigé | à inscrire | à inscrire |
+| M1 rappels et agenda (démo prioritaire) | Mission M1 | m1 | 3908759 | success | VALIDÉ 3908759 | eeb2093 | en ligne |
+| M2 contacts rapides | Mission 450 | m2 | SHA de tête dans la PR | à constater dans la PR | en attente | — | — |
 
 ## M0 — ce qui est construit
 
@@ -48,3 +49,27 @@ Toutes les données du dépôt sont FICTIVES. Le registre détaillé des échang
 
 - Saisies en mémoire de la page seulement : un rechargement revient au jeu fictif (aucune donnée enregistrée ni envoyée).
 - Non construit : échéances de mandats dans l'agenda (R13), planification d'une visite avec heure, Publication et Site Internet (simulés). Téléphone Samsung réel et lecteur d'écran : NON TESTÉ.
+
+## M2 — ce qui est construit (mission 450, partie de main eeb2093)
+
+- Recherche : nom, téléphone (partiel, espaces ignorés) ou adresse électronique, sans accent ni majuscule ; filtre Tous / Acheteurs / Estimations / Les deux ; recherche et filtre conservés au retour d'une fiche.
+- Double rôle sans double fiche (R9) : bouton « Ajouter le rôle … à cette fiche » ; la création d'une personne déjà connue sous un autre rôle est refusée et oriente vers sa fiche.
+- Historique commercial (REF-07, R14) : chronologie complète de la fiche (échanges, offres, mandats), affaires closes signalées et consultables (jeu fictif complété : un bien vendu, un mandat clos, une offre refusée).
+- Recherche sans bien précis : un acheteur créé avec un budget reçoit une recherche « à préciser » liée à aucun bien.
+- Anciens contacts à reprendre (REF-06) : sans contact depuis N jours (90 par défaut, réglable à l'écran), recherche active ou en pause, raison affichée ; « Créer le rappel » en un geste (rappel du jour) ; sans accord : signalé, aucune relance ; jamais deux rappels ouverts.
+- Nouveau contact : nom, téléphone, adresse (facultative), rôle, accord, budgets (acheteur), prix et surface (estimation), premier suivi ; signal doublon pendant la saisie.
+- Contrôles de saisie (CR-27, R15) : champs obligatoires, téléphone et adresse mal formés, budget minimal supérieur au maximal, rappel passé, prix, surface ou budget négatifs, valeur non numérique ; toutes les erreurs annoncées ensemble, aucune valeur tapée perdue, rien n'est créé.
+- Doublons : même téléphone ou même adresse (espaces et majuscules ignorés) = refus clair, aucun doublon créé ; même nom seul = homonyme créé et signalé, jamais fusionné automatiquement (règle M1-29 validée, conservée).
+
+## M2 — tests
+
+- Ajoutés à `tests/m0.test.mjs` (seul fichier exécuté par `ci` et `deploy`) : 36 contrôles M2-01 à M2-36. Aucun test M0/M1 retiré ni modifié : 102 + 36 = 138/138 ; `page.test.mjs` 6/6.
+- Correspondance avec la recette (à confirmer par le contrôleur, définitions CR-04 à CR-16 non relues ici) : CR-27 → M2-19 à M2-31 ; REF-02 → M2-01 à M2-05 ; REF-07/R14 → M2-06 à M2-09 ; R9 → M2-10 à M2-12 ; REF-06 → M2-13 à M2-18 ; R15/EXG-E04 → M2-24, M2-33.
+- Parcours automatisé hors ci (Chromium, 360 px et 1280 px) : recherche et filtre, relance d'un ancien contact, retour avec recherche conservée, signal homonyme puis doublon téléphone, refus budget min > max avec saisie conservée, création (environ 0,2 s en automatique), ajout de rôle, historique avec affaires closes ; 0 débordement, 0 cible sous 44 px, 0 erreur JavaScript.
+
+## M2 — limites et cas reportés
+
+- Saisies en mémoire seulement ; aucune persistance ni raccord au site (EST-001 hors périmètre).
+- « Nouveau contact en moins de 30 s » : mesuré seulement en automatique ; chronométrage humain NON FAIT.
+- Recette physique Mac et Samsung, lecteur d'écran : NON RÉALISÉES.
+- Reportés : archivage d'une fiche et suppression à la demande (REF-10, module concerné) ; rapprochement manuel de deux fiches homonymes ; prix et surface négatifs sur un bien (saisie de biens = module 4) ; budget min > max dans une recherche existante modifiée (module 3). Non déclarés PASS.

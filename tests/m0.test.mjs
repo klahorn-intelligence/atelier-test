@@ -203,5 +203,74 @@ check('M1-34 bien précisé : seul le rappel de ce bien est traité', M.noterCon
 const m4 = deuxRappels();
 check('M1-35 « Aucun » : les deux rappels restent ouverts ; choix proposé à l\'écran', M.noterContact(m4, { ...base3, rappelTraite: 'aucun' }).ok && m4.index.contacts.k9.rappel === '2026-12-04' && m4.index.contacts.k2.rappel === '2026-12-03' && srcEcrans.includes('<label for="rappel-traite">') && /rappelTraite: valeur\('rappel-traite'\)/.test(srcEcrans));
 
+
+// ===== Mission M2 — contacts rapides, recherches, historique, anciens contacts, contrôles de saisie et doublons =====
+// Ajoutés dans ce fichier (seul fichier de tests exécuté par ci et deploy, que l'exécuteur ne peut pas modifier) : aucun test M0/M1 retiré ni affaibli.
+const AR = String.fromCharCode(64); // arobase construite à l'exécution (le paquet publié n'en contient aucune)
+const mail = (local, dom) => local + AR + dom;
+const n2 = () => M.creer(JSON.parse(srcDonnees), JOUR);
+// Recherche (REF-02)
+const aa2 = n2();
+check('M2-01 recherche par nom sans accent, espaces ni majuscules', M.rechercherContacts(aa2, '  CLAIRE   demo ').map((p) => p.id).join() === 'p3');
+check('M2-02 recherche par téléphone partiel, avec ou sans espaces', M.rechercherContacts(aa2, '0000004').map((p) => p.id).join() === 'p4' && M.rechercherContacts(aa2, '00 00 4').length === 1);
+check('M2-03 filtre de rôle : acheteurs, estimations, les deux (double rôle = une seule fiche)', M.rechercherContacts(aa2, '', 'deux').map((p) => p.id).join() === 'p3' && M.rechercherContacts(aa2, '', 'proprietaire').map((p) => p.id).sort().join() === 'p3,p4' && M.rechercherContacts(aa2, '', 'acquereur').every((p) => p.roles.includes('acquereur')));
+check('M2-04 personne « à supprimer à sa demande » jamais retrouvée', !M.rechercherContacts(aa2, 'gaelle').length && !M.rechercherContacts(aa2, '', 'acquereur').some((p) => p.id === 'p7'));
+check('M2-05 aucun résultat : liste vide (état vide affiché à l\'écran)', M.rechercherContacts(aa2, 'zzz').length === 0 && srcEcrans.includes('Aucun contact ne correspond.'));
+// Fiche et historique (REF-07, R14)
+const hh3 = M.historique(aa2, 'p3');
+check('M2-06 historique chronologique complet : échanges, offre, mandats (le plus récent en tête)', hh3.length >= 5 && hh3.every((e, i) => i === 0 || hh3[i - 1].date >= e.date) && ['echange', 'offre', 'mandat'].every((k) => hh3.some((e) => e.sorte === k)));
+check('M2-07 affaire close consultable (mandat clos — vendu, offre refusée)', hh3.some((e) => e.close && /Clos/.test(e.titre)) && M.historique(aa2, 'p5').some((e) => e.sorte === 'offre' && e.close && /Refusée/.test(e.titre)));
+check('M2-08 historique d\'une personne masquée ou inconnue : vide', M.historique(aa2, 'p7').length === 0 && M.historique(aa2, 'zz').length === 0);
+check('M2-09 fiche : l\'historique affiché vient du modèle (M.historique) et signale les affaires closes', /M\.historique\(modele, p\.id\)/.test(srcEcrans) && srcEcrans.includes('Affaire close'));
+// Double rôle sans double fiche (R9)
+const rr2 = n2(); const nb2 = rr2.personnes.length;
+check('M2-10 ajout du rôle « Estimation » à un acheteur : même fiche, pas de nouvelle personne', M.ajouterRole(rr2, 'p1', 'proprietaire').ok && rr2.personnes.length === nb2 && rr2.index.personnes.p1.roles.join() === 'acquereur,proprietaire' && rr2.index.personnes.p1.etapeVendeur === 'Estimation à faire');
+check('M2-11 rôle déjà présent ou inconnu refusé ; personne masquée refusée', !M.ajouterRole(rr2, 'p1', 'proprietaire').ok && !M.ajouterRole(rr2, 'p2', 'vendeur').ok && !M.ajouterRole(rr2, 'p7', 'proprietaire').ok);
+const dr = M.creerPersonne(rr2, { nom: 'Bernard Exemple', telephone: '000 000 00 02', role: 'proprietaire', rappel: '2026-12-07' });
+check('M2-12 même personne, autre rôle par la création : refus clair qui oriente vers sa fiche', !dr.ok && /existe déjà/.test(dr.erreurs[0]) && /ajoutez-lui ce rôle/.test(dr.erreurs[0]) && rr2.personnes.length === nb2);
+// Anciens contacts à reprendre (REF-06)
+const oo2 = n2();
+const anc = M.anciensContacts(oo2);
+check('M2-13 anciens contacts (90 jours) : personne en pause depuis 120 jours, avec la raison', anc.length === 1 && anc[0].personne.id === 'p5' && anc[0].jours === 120 && /en pause/.test(anc[0].raison) && anc[0].accord === true);
+check('M2-14 durée réglable : seuil 120 → 1, seuil 121 → 0 ; une personne avec rappel déjà prévu n\'est pas proposée', M.anciensContacts(oo2, 120).length === 1 && M.anciensContacts(oo2, 121).length === 0 && !M.anciensContacts(oo2, 10).some((x) => x.personne.id === 'p6'));
+const oo4 = n2(); oo4.index.contacts.k5.rappel = null;
+const a6 = M.anciensContacts(oo4, 10).filter((x) => x.personne.id === 'p6')[0];
+check('M2-15 accord respecté : sans accord, la personne est signalée mais la relance est refusée', a6 && a6.accord === false && !M.relancer(oo4, 'p6').ok && M.anciensContacts(oo4, 10).every((x, i, t) => i === 0 || t[i - 1].jours >= x.jours));
+const rel = M.relancer(oo2, 'p5');
+check('M2-16 un geste crée le rappel du jour ; la personne quitte la liste et entre dans « À rappeler »', rel.ok && rel.contact.rappel === JOUR && M.anciensContacts(oo2).length === 0 && M.rappels(oo2).some((x) => x.personne.id === 'p5' && x.groupe === 'jour'));
+check('M2-17 pas de second rappel en double ; date passée refusée', !M.relancer(oo2, 'p5').ok && !M.relancer(n2(), 'p5', '2026-12-01').ok);
+const oo3 = n2(); oo3.index.personnes.p5.accordContact = false;
+check('M2-18 relance refusée sans accord (aucun rappel créé)', !M.relancer(oo3, 'p5').ok && /accord/.test(M.relancer(oo3, 'p5').erreurs[0]) && oo3.contacts.length === 8);
+// Contrôles de saisie (CR-27, R15, EXG-E04)
+const ss2 = n2(); const base = { nom: 'Julie Essai', telephone: '000 000 00 11', role: 'acquereur', accord: true, rappel: '2026-12-07' };
+const err = (x) => { const r = M.creerPersonne(ss2, { ...base, ...x }); return r.ok ? [] : r.erreurs; };
+check('M2-19 téléphone mal formé refusé (lettres, 9 ou 11 chiffres)', ['000 000 00 1a', '000 000 001', '000 000 00 111'].every((t) => err({ telephone: t }).some((e) => /Téléphone/.test(e))));
+check('M2-20 adresse électronique mal formée refusée', ['julie', mail('julie', ''), mail('julie', 'exemple'), 'julie exemple.invalid', mail('ju lie', 'exemple.invalid') + ' ' + AR].every((t) => err({ email: t }).some((e) => /mal formée/.test(e))));
+check('M2-21 budget minimal supérieur au maximal refusé', err({ budgetMin: '900000', budgetMax: '800000' }).some((e) => /budget minimal dépasse/.test(e)));
+check('M2-22 prix, surface ou budget négatifs refusés ; surface nulle refusée ; texte non numérique refusé', err({ role: 'proprietaire', prix: '-1' }).some((e) => /Prix.*négative/.test(e)) && err({ role: 'proprietaire', surface: '-5' }).some((e) => /Surface.*négative/.test(e)) && err({ role: 'proprietaire', surface: '0' }).some((e) => /Surface/.test(e)) && err({ budgetMax: '-10' }).some((e) => /négative/.test(e)) && err({ budgetMax: 'beaucoup' }).some((e) => /nombre/.test(e)));
+check('M2-23 rappel passé refusé ; champs obligatoires listés', err({ rappel: '2026-12-01' }).some((e) => /passé/.test(e)) && M.creerPersonne(ss2, {}).erreurs.length === 4);
+check('M2-24 plusieurs erreurs annoncées ensemble, rien n\'est créé', err({ telephone: 'x', email: 'y', budgetMin: '5', budgetMax: '1' }).length === 3 && ss2.personnes.length === 7 && ss2.recherches.length === 5);
+check('M2-25 montants avec séparateurs suisses acceptés (900 000 et 900\'000)', M.nombre('900 000') === 900000 && M.nombre("900'000") === 900000 && M.nombre('') === null && Number.isNaN(M.nombre('abc')));
+// Doublons (CR-27) : téléphone ou adresse = doublon refusé ; même nom = homonyme signalé, jamais fusionné
+const dd2 = n2();
+const ok2 = M.creerPersonne(dd2, { ...base, email: mail('Julie.Essai', 'Exemple.invalid'), budgetMin: '700 000', budgetMax: '900 000' });
+check('M2-26 acheteur créé avec adresse (normalisée) et recherche sans bien (budget)', ok2.ok && ok2.personne.email === mail('julie.essai', 'exemple.invalid') && dd2.recherches.some((r) => r.personne === ok2.personne.id && r.indispensables.budgetMax === 900000 && r.indispensables.budgetMin === 700000) && M.verifierRelations(dd2).length === 0);
+const nbd = dd2.personnes.length;
+const dMail = M.creerPersonne(dd2, { ...base, nom: 'Autre Nom', telephone: '000 000 00 12', email: '  ' + mail('JULIE.essai', 'exemple.INVALID') + ' ' });
+check('M2-27 doublon par adresse (espaces et majuscules différents) refusé, aucun doublon créé', !dMail.ok && /même adresse/.test(dMail.erreurs[0]) && dd2.personnes.length === nbd);
+const dTel = M.creerPersonne(dd2, { ...base, nom: 'JULIE   essai', telephone: '0000000011' });
+check('M2-28 doublon par téléphone (espaces différents, nom en majuscules) refusé', !dTel.ok && /même téléphone/.test(dTel.erreurs[0]) && dd2.personnes.length === nbd);
+const hom2 = M.creerPersonne(dd2, { ...base, nom: ' julie  ESSAI ', telephone: '000 000 00 13' });
+check('M2-29 homonyme (même nom, autres coordonnées) : créé et signalé, deux fiches distinctes, rien n\'est fusionné', hom2.ok && /même nom/.test(hom2.signalement) && M.rechercherContacts(dd2, 'julie essai').length === 2 && dd2.index.personnes[ok2.personne.id].telephone === '000 000 00 11');
+const sig = M.verifierDoublon(dd2, { nom: 'julie essai', telephone: '000 000 00 11', email: mail('JULIE.ESSAI', 'exemple.invalid') });
+check('M2-30 signal doublon pendant la saisie (téléphone, adresse, homonymes)', sig.telephone && sig.email && sig.homonymes.length === 2 && /signal-doublon/.test(srcEcrans) && /M\.verifierDoublon\(modele/.test(srcEcrans));
+check('M2-31 estimation créée avec prix et surface ; relations cohérentes', (() => { const e = M.creerPersonne(dd2, { nom: 'Karim Modèle', telephone: '000 000 00 14', role: 'proprietaire', rappel: '2026-12-08', prix: "1'200'000", surface: '150' }); return e.ok && e.personne.estimation.prix === 1200000 && e.personne.estimation.surface === 150 && M.verifierRelations(dd2).length === 0; })());
+// Écrans, saisie sans perte, accessibilité
+check('M2-32 formulaire : tous les nouveaux champs étiquetés', ['email', 'budget-min', 'budget-max', 'prix', 'surface', 'filtre-role', 'jours-reprise'].every((id) => srcEcrans.includes(`<label for="${id}">`)));
+check('M2-33 erreurs sans perte de saisie : création, relance et rôle passent par des messages, sans réafficher le formulaire', (srcEcrans.match(/if \(!res\.ok\) return afficherErreurs\(res\.erreurs\);/g) || []).length >= 4 && /erreurs-role/.test(srcEcrans));
+check('M2-34 Contacts rapides : recherche et filtre conservés au retour d\'une fiche', /etatContacts\.q/.test(srcEcrans) && /value="' \+ esc\(etatContacts\.q\)/.test(srcEcrans));
+check('M2-35 anciens contacts : bouton « Créer le rappel » seulement avec accord ; sinon étiquette « Sans accord »', /a\.accord \? '<p class="actions"><button type="button" class="cible principale" data-relancer=/.test(srcEcrans) && srcEcrans.includes('Sans accord — pas de relance'));
+check('M2-36 aucune adresse électronique ni arobase dans le paquet publié ; jeu fictif d\'origine inchangé', !html.includes(AR) && JSON.stringify(JSON.parse(srcDonnees)) === JSON.stringify(jeu) && jeu.contacts.length === 8);
+
 if (failed) { console.log(`${failed} échec(s) sur ${total}`); process.exit(1); }
 console.log(`${total}/${total} PASS`);
