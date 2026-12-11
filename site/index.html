@@ -372,7 +372,10 @@
     var tel = String(s.telephone || '').trim();
     if (nom.length < 2) erreurs.push('Le nom est obligatoire (2 caractères au moins).');
     if (chiffres(tel).length !== 10 || /[^\d ]/.test(tel)) erreurs.push('Téléphone : 10 chiffres.');
-    if (ROLES.indexOf(s.role) < 0) erreurs.push('Choisissez : acheteur ou estimation immobilière.');
+    // « Vend son bien » : même rôle propriétaire que l'estimation (une seule fiche), avec l'intention de vendre.
+    var vente = s.role === 'vendeur';
+    if (vente) s = Object.assign({}, s, { role: 'proprietaire' });
+    if (ROLES.indexOf(s.role) < 0) erreurs.push('Choisissez : acheteur, estimation immobilière ou vend son bien.');
     if (!s.rappel) erreurs.push('La date du premier suivi est obligatoire.');
     else if (!dateValide(s.rappel)) erreurs.push('Date du premier suivi invalide.');
     else if (s.rappel < m.aujourdHui) erreurs.push('La date du premier suivi ne peut pas être dans le passé.');
@@ -388,7 +391,7 @@
     var homonyme = m.personnes.some(function (x) { return personneVisible(x) && normaliser(x.nom) === normaliser(nom); });
     var p = { id: prochainId(m, 'personnes', 'p'), nom: nom, telephone: tel, accordContact: !!s.accord, accordDepuis: s.accord ? m.aujourdHui : null, roles: [s.role], provenance: 'Saisie manuelle', premierContact: m.aujourdHui, dernierContact: m.aujourdHui, etat: 'active' };
     if (s.email && String(s.email).trim()) p.email = courriel(s.email);
-    if (s.role === 'acquereur') p.etape = 'Nouvelle demande'; else p.etapeVendeur = 'Estimation à faire';
+    if (s.role === 'acquereur') p.etape = 'Nouvelle demande'; else p.etapeVendeur = vente ? 'Vend son bien — mise en vente à préparer' : 'Estimation à faire';
     if (s.role === 'proprietaire' && (ctl.valeurs.prix !== null || ctl.valeurs.surface !== null)) p.estimation = { prix: ctl.valeurs.prix, surface: ctl.valeurs.surface };
     m.personnes.push(p);
     m.index.personnes[p.id] = p;
@@ -596,7 +599,7 @@
     vide: function (t) { return '<p class="vide">' + esc(t) + '</p>'; },
     aVenir: function (fonction, module) { return '<p class="a-venir"><strong>À venir (' + esc(module) + ') :</strong> ' + esc(fonction) + '</p>'; },
     etiquette: function (t, alerte) { return '<span class="etiquette' + (alerte ? ' alerte' : '') + '">' + esc(t) + '</span>'; },
-    roles: function (p) { return p.roles.map(function (r) { return C.etiquette(M.LIBELLES_ROLES[r]); }).join(''); },
+    roles: function (p) { return p.roles.map(function (r) { return C.etiquette(r === 'proprietaire' && /^Vend son bien/.test(p.etapeVendeur || '') ? 'Vend son bien' : M.LIBELLES_ROLES[r]); }).join(''); },
     lienPersonne: function (p, extra) { return '<li><a class="cible large" href="#/' + esc(origine) + '/' + esc(p.id) + '"><span>' + esc(p.nom) + (extra ? '<br><span class="doux">' + extra + '</span>' : '') + '</span><span aria-hidden="true">›</span></a></li>'; },
     liste: function (items, siVide) { return items.length ? '<ul class="liste">' + items.join('') + '</ul>' : C.vide(siVide); }
   };
@@ -634,7 +637,7 @@
       var h = C.retour(r.retour) + C.titre(r.titre);
       h += '<p class="actions"><a class="cible principale" href="#/contacts/nouveau">+ Nouveau contact</a></p>';
       h += '<div class="champ"><label for="q">Rechercher un nom, un téléphone ou une adresse électronique</label><input id="q" type="search" autocomplete="off" value="' + esc(etatContacts.q) + '"></div>';
-      h += '<div class="champ"><label for="filtre-role">Afficher</label><select id="filtre-role">' + [['', 'Tous les contacts'], ['acquereur', 'Acheteurs'], ['proprietaire', 'Estimations immobilières'], ['deux', 'Acheteurs et estimation (les deux)']].map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === etatContacts.filtre ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select></div>';
+      h += '<div class="champ"><label for="filtre-role">Afficher</label><select id="filtre-role">' + [['', 'Tous les contacts'], ['acquereur', 'Acheteurs'], ['proprietaire', 'Propriétaires (estimation ou vente)'], ['deux', 'Acheteurs et propriétaires (les deux)']].map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === etatContacts.filtre ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select></div>';
       h += '<div id="resultats" aria-live="polite"></div>';
       var anciens = M.anciensContacts(modele, etatContacts.jours);
       h += '<h2 id="anciens">Anciens contacts à reprendre (' + anciens.length + ')</h2>' + C.zoneErreurs();
@@ -656,7 +659,7 @@
       var tel = M.lienTelephone(p);
       h += '<p class="actions">' + (tel ? '<a class="cible principale" href="' + esc(tel) + '">Appeler ' + esc(p.telephone) + '</a>' : '') + '<a class="cible" href="#/' + esc(r.origine || 'contacts') + '/' + esc(p.id) + '/noter">Noter un contact</a></p>';
       var prochain = f.contacts.filter(function (c) { return c.rappel; }).map(function (c) { return c.rappel; }).sort()[0];
-      h += '<div class="carte"><dl><dt>Téléphone</dt><dd>' + (p.accordContact ? esc(p.telephone) : '<span class="doux">Pas d\'accord pour être contacté</span>') + '</dd>' + (p.email && p.accordContact ? '<dt>Adresse électronique</dt><dd>' + esc(p.email) + '</dd>' : '') + (p.estimation ? '<dt>Estimation</dt><dd>' + (p.estimation.prix !== null ? esc(chf(p.estimation.prix)) : 'prix à préciser') + (p.estimation.surface !== null ? ', ' + esc(p.estimation.surface) + ' m²' : '') + '</dd>' : '') + '<dt>Provenance</dt><dd>' + esc(p.provenance) + '</dd><dt>Dernier contact</dt><dd>' + esc(date(p.dernierContact)) + '</dd>' + (p.etape ? '<dt>Acheteur</dt><dd>' + esc(p.etape) + '</dd>' : '') + (p.etapeVendeur ? '<dt>Estimation / vente</dt><dd>' + esc(p.etapeVendeur) + '</dd>' : '') + '<dt>Prochain suivi</dt><dd>' + (prochain ? (prochain < modele.aujourdHui ? '<span class="retard">En retard — ' + esc(date(prochain)) + '</span>' : esc(date(prochain))) : '<span class="doux">Aucun</span>') + '</dd></dl></div>';
+      h += '<div class="carte"><dl><dt>Téléphone</dt><dd>' + (p.accordContact ? esc(p.telephone) : '<span class="doux">Pas d\'accord pour être contacté</span>') + '</dd>' + (p.email && p.accordContact ? '<dt>Adresse électronique</dt><dd>' + esc(p.email) + '</dd>' : '') + (p.estimation ? '<dt>' + (/^Vend son bien/.test(p.etapeVendeur || '') ? 'Prix souhaité' : 'Estimation') + '</dt><dd>' + (p.estimation.prix !== null ? esc(chf(p.estimation.prix)) : 'prix à préciser') + (p.estimation.surface !== null ? ', ' + esc(p.estimation.surface) + ' m²' : '') + '</dd>' : '') + '<dt>Provenance</dt><dd>' + esc(p.provenance) + '</dd><dt>Dernier contact</dt><dd>' + esc(date(p.dernierContact)) + '</dd>' + (p.etape ? '<dt>Acheteur</dt><dd>' + esc(p.etape) + '</dd>' : '') + (p.etapeVendeur ? '<dt>Estimation / vente</dt><dd>' + esc(p.etapeVendeur) + '</dd>' : '') + '<dt>Prochain suivi</dt><dd>' + (prochain ? (prochain < modele.aujourdHui ? '<span class="retard">En retard — ' + esc(date(prochain)) + '</span>' : esc(date(prochain))) : '<span class="doux">Aucun</span>') + '</dd></dl></div>';
       if (f.recherches.length) {
         h += '<h2>Ce qu\'il cherche</h2>' + f.recherches.map(function (rc) {
           var i = rc.indispensables;
@@ -699,9 +702,9 @@
       h += '<div class="champ"><label for="telephone">Téléphone (10 chiffres)</label><input id="telephone" type="tel" inputmode="numeric" autocomplete="off"></div>';
       h += '<div class="champ"><label for="email">Adresse électronique (facultatif)</label><input id="email" type="email" inputmode="email" autocomplete="off"></div>';
       h += '<div id="signal-doublon" class="statut" role="status" aria-live="polite" hidden></div>';
-      h += '<div class="champ"><label for="role">Il s\'agit d\'un</label><select id="role"><option value="">— Choisir —</option><option value="acquereur">Acheteur</option><option value="proprietaire">Estimation immobilière</option></select></div>';
+      h += '<div class="champ"><label for="role">Il s\'agit d\'un</label><select id="role"><option value="">— Choisir —</option><option value="acquereur">Acheteur</option><option value="proprietaire">Estimation immobilière</option><option value="vendeur">Vend son bien</option></select></div>';
       h += '<div class="grille-2"><div class="champ"><label for="budget-min">Budget minimal CHF (acheteur, facultatif)</label><input id="budget-min" type="text" inputmode="numeric" autocomplete="off"></div><div class="champ"><label for="budget-max">Budget maximal CHF (acheteur, facultatif)</label><input id="budget-max" type="text" inputmode="numeric" autocomplete="off"></div></div>';
-      h += '<div class="grille-2"><div class="champ"><label for="prix">Prix souhaité CHF (estimation, facultatif)</label><input id="prix" type="text" inputmode="numeric" autocomplete="off"></div><div class="champ"><label for="surface">Surface m² (estimation, facultatif)</label><input id="surface" type="text" inputmode="numeric" autocomplete="off"></div></div>';
+      h += '<div class="grille-2"><div class="champ"><label for="prix">Prix souhaité CHF (estimation ou vente, facultatif)</label><input id="prix" type="text" inputmode="numeric" autocomplete="off"></div><div class="champ"><label for="surface">Surface m² (estimation ou vente, facultatif)</label><input id="surface" type="text" inputmode="numeric" autocomplete="off"></div></div>';
       h += '<div class="champ"><label class="choix"><input id="accord" type="checkbox"> Accord pour être appelé</label></div>';
       h += '<div class="champ"><label for="rappel">Premier suivi le (obligatoire)</label><input id="rappel" type="date" required aria-required="true" min="' + esc(modele.aujourdHui) + '"></div>';
       h += '<p class="actions"><button type="button" class="cible principale" id="creer">Créer le contact</button><a class="cible" href="#/contacts">Annuler</a></p>';
