@@ -272,5 +272,13 @@ check('M2-34 Contacts rapides : recherche et filtre conservés au retour d\'une 
 check('M2-35 anciens contacts : bouton « Créer le rappel » seulement avec accord ; sinon étiquette « Sans accord »', /a\.accord \? '<p class="actions"><button type="button" class="cible principale" data-relancer=/.test(srcEcrans) && srcEcrans.includes('Sans accord — pas de relance'));
 check('M2-36 aucune adresse électronique ni arobase dans le paquet publié ; jeu fictif d\'origine inchangé', !html.includes(AR) && JSON.stringify(JSON.parse(srcDonnees)) === JSON.stringify(jeu) && jeu.contacts.length === 8);
 
+// M2-b — retour de recette physique du fondateur (11.12) : « Vend son bien » manquait dans le nouveau contact.
+const vv = n2(); const nbv = vv.personnes.length;
+const ven = M.creerPersonne(vv, { nom: 'Luc Vendeur', telephone: '000 000 00 21', role: 'vendeur', accord: true, rappel: '2026-12-08', prix: "950'000", surface: '120' });
+check('M2-37 « Vend son bien » : fiche propriétaire unique, étape vente, prix et surface gardés, relations cohérentes', ven.ok && vv.personnes.length === nbv + 1 && ven.personne.roles.join() === 'proprietaire' && /^Vend son bien/.test(ven.personne.etapeVendeur) && ven.personne.estimation.prix === 950000 && M.verifierRelations(vv).length === 0);
+check('M2-38 formulaire : option « Vend son bien » présente à côté d\'Acheteur et d\'Estimation immobilière', /<option value="acquereur">Acheteur<\/option><option value="proprietaire">Estimation immobilière<\/option><option value="vendeur">Vend son bien<\/option>/.test(srcEcrans));
+check('M2-39 « Vend son bien » : doublon téléphone refusé ; rôle inconnu toujours refusé ; vendeur trouvé par le filtre propriétaires', !M.creerPersonne(vv, { nom: 'Autre', telephone: '000 000 00 21', role: 'vendeur', rappel: '2026-12-08' }).ok && !M.creerPersonne(vv, { nom: 'Zoé Test', telephone: '000 000 00 22', role: 'locataire', rappel: '2026-12-08' }).ok && M.rechercherContacts(vv, 'Luc', 'proprietaire').length === 1);
+
+check('M2-40 fiche d\'un vendeur : étiquette « Vend son bien » et « Prix souhaité » (pas « Estimation immobilière »)', /'Vend son bien' : M\.LIBELLES_ROLES\[r\]/.test(srcEcrans) && /'Prix souhaité' : 'Estimation'/.test(srcEcrans));
 if (failed) { console.log(`${failed} échec(s) sur ${total}`); process.exit(1); }
 console.log(`${total}/${total} PASS`);

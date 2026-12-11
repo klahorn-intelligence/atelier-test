@@ -73,3 +73,9 @@ Toutes les données du dépôt sont FICTIVES. Le registre détaillé des échang
 - « Nouveau contact en moins de 30 s » : mesuré seulement en automatique ; chronométrage humain NON FAIT.
 - Recette physique Mac et Samsung, lecteur d'écran : NON RÉALISÉES.
 - Reportés : archivage d'une fiche et suppression à la demande (REF-10, module concerné) ; rapprochement manuel de deux fiches homonymes ; prix et surface négatifs sur un bien (saisie de biens = module 4) ; budget min > max dans une recherche existante modifiée (module 3). Non déclarés PASS.
+
+## M2-b — retour de recette physique du fondateur (11.12.2026)
+
+- Constat (Samsung) : le nouveau contact ne proposait que « Acheteur » et « Estimation immobilière » ; « Vend son bien » manquait.
+- Correction : choix « Vend son bien » ajouté ; même rôle propriétaire (une seule fiche, double rôle inchangé), étape « Vend son bien — mise en vente à préparer », étiquette « Vend son bien » et « Prix souhaité » sur la fiche, filtre « Propriétaires (estimation ou vente) ». Aucun test existant retiré ni modifié.
+- Tests : 4 contrôles ajoutés (M2-37 à M2-40) ; `m0.test.mjs` 142/142, `page.test.mjs` 6/6 ; parcours Chromium 360 px : création d'un vendeur fictif, 0 débordement, 0 erreur JavaScript.
