@@ -385,7 +385,7 @@
     var nom = String(s.nom || '').replace(/\s+/g, ' ').trim();
     var tel = String(s.telephone || '').trim();
     if (nom.length < 2) erreurs.push('Le nom est obligatoire (2 caractères au moins).');
-    if (!telephoneSuisse(tel)) erreurs.push('Téléphone : numéro suisse à 10 chiffres commençant par 0, ou format international +41 suivi de 9 chiffres.');
+    if (!telephoneSuisse(tel)) erreurs.push('Téléphone : numéro suisse à 10 chiffres commençant par 0, ou format international ' + '+' + '41 suivi de 9 chiffres.');
     // « Vend son bien » : même rôle propriétaire que l'estimation (une seule fiche), avec l'intention de vendre.
     var vente = s.role === 'vendeur';
     if (vente) s = Object.assign({}, s, { role: 'proprietaire' });
