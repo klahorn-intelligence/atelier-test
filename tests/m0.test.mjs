@@ -225,7 +225,7 @@ check('M2-09 fiche : l\'historique affiché vient du modèle (M.historique) et s
 // Double rôle sans double fiche (R9)
 const rr2 = n2(); const nb2 = rr2.personnes.length;
 check('M2-10 ajout du rôle « Estimation » à un acheteur : même fiche, pas de nouvelle personne', M.ajouterRole(rr2, 'p1', 'proprietaire').ok && rr2.personnes.length === nb2 && rr2.index.personnes.p1.roles.join() === 'acquereur,proprietaire' && rr2.index.personnes.p1.etapeVendeur === 'Estimation à faire');
-check('M2-11 rôle déjà présent ou inconnu refusé ; personne masquée refusée', !M.ajouterRole(rr2, 'p1', 'proprietaire').ok && !M.ajouterRole(rr2, 'p2', 'vendeur').ok && !M.ajouterRole(rr2, 'p7', 'proprietaire').ok);
+check('M2-11 rôle déjà présent ou inconnu refusé ; personne masquée refusée', !M.ajouterRole(rr2, 'p1', 'proprietaire').ok && !M.ajouterRole(rr2, 'p2', 'locataire').ok && !M.ajouterRole(rr2, 'p7', 'proprietaire').ok);
 const dr = M.creerPersonne(rr2, { nom: 'Bernard Exemple', telephone: '000 000 00 02', role: 'proprietaire', rappel: '2026-12-07' });
 check('M2-12 même personne, autre rôle par la création : refus clair qui oriente vers sa fiche', !dr.ok && /existe déjà/.test(dr.erreurs[0]) && /ajoutez-lui ce rôle/.test(dr.erreurs[0]) && rr2.personnes.length === nb2);
 // Anciens contacts à reprendre (REF-06)
@@ -280,5 +280,52 @@ check('M2-38 formulaire : option « Vend son bien » présente à côté d\'Ache
 check('M2-39 « Vend son bien » : doublon téléphone refusé ; rôle inconnu toujours refusé ; vendeur trouvé par le filtre propriétaires', !M.creerPersonne(vv, { nom: 'Autre', telephone: '000 000 00 21', role: 'vendeur', rappel: '2026-12-08' }).ok && !M.creerPersonne(vv, { nom: 'Zoé Test', telephone: '000 000 00 22', role: 'locataire', rappel: '2026-12-08' }).ok && M.rechercherContacts(vv, 'Luc', 'proprietaire').length === 1);
 
 check('M2-40 fiche d\'un vendeur : étiquette « Vend son bien » et « Prix souhaité » (pas « Estimation immobilière »)', /'Vend son bien' : M\.LIBELLES_ROLES\[r\]/.test(srcEcrans) && /'Prix souhaité' : 'Estimation'/.test(srcEcrans));
+
+// --- M2-c : retour EVE n°468 — numéros suisses (local et international) et intention de vente sur fiche existante ---
+const INTL = (n) => '+41 ' + n; // format international d'un numéro fictif (indicatif 41)
+check('M2-41 numéro suisse : local, international et 0041 normalisés à la même forme ; formats étrangers ou incomplets refusés',
+  M.telephoneSuisse('000 000 00 31') === '0000000031' && M.telephoneSuisse(INTL('00 000 00 31')) === '0000000031' && M.telephoneSuisse('0041 00 000 00 31') === '0000000031' &&
+  [ '+33 00 000 00 31', '41 00 000 00 31', INTL('00 000 00 3'), '00 +41 000 00 31', '000 000 00 3a', '100 000 00 31', ''].every((t) => M.telephoneSuisse(t) === null));
+const tt = n2(); const nbt = tt.personnes.length;
+const intl = M.creerPersonne(tt, { nom: 'Olga International', telephone: INTL('00 000 00 32'), role: 'acquereur', accord: true, rappel: '2026-12-08' });
+const locDbl = M.creerPersonne(tt, { nom: 'Olga Locale', telephone: '000 000 00 32', role: 'acquereur', rappel: '2026-12-08' });
+const loc = M.creerPersonne(tt, { nom: 'Paul Local', telephone: '000 000 00 33', role: 'acquereur', rappel: '2026-12-08' });
+const intlDbl = M.creerPersonne(tt, { nom: 'Paul Copie', telephone: INTL('00 000 00 33'), role: 'proprietaire', rappel: '2026-12-08' });
+const zeroDbl = M.creerPersonne(tt, { nom: 'Paul Zéro', telephone: '0041 00 000 00 33', role: 'acquereur', rappel: '2026-12-08' });
+check('M2-42 anti-doublon dans les deux sens : international puis local refusé, local puis international refusé (même téléphone), aucune seconde fiche',
+  intl.ok && loc.ok && !locDbl.ok && /même téléphone/.test(locDbl.erreurs[0]) && !intlDbl.ok && /même téléphone/.test(intlDbl.erreurs[0]) && /ajoutez-lui ce rôle/.test(intlDbl.erreurs[0]) && !zeroDbl.ok && tt.personnes.length === nbt + 2);
+check('M2-43 signal doublon pendant la saisie, recherche et lien d\'appel sur la forme normalisée',
+  M.verifierDoublon(tt, { telephone: INTL('00 000 00 33') }).telephone === loc.personne && M.verifierDoublon(tt, { telephone: '000 000 00 32' }).telephone === intl.personne &&
+  M.rechercherContacts(tt, INTL('00 000 00 32')).length === 1 && M.rechercherContacts(tt, '000 000 00 32')[0] === intl.personne && M.lienTelephone(intl.personne) === 'tel:0000000032' && M.doublons(tt).length === M.doublons(n2()).length);
+const nbAvant = [tt.personnes.length, tt.contacts.length, tt.recherches.length];
+const inval = M.creerPersonne(tt, { nom: 'Rita Invalide', telephone: INTL('00 000 00'), role: 'acquereur', budgetMax: '500000', rappel: '2026-12-08' });
+check('M2-44 saisie invalide : erreur expliquée (format local ou international), rien de créé, champs conservés à l\'écran (pas de réaffichage du formulaire)',
+  !inval.ok && /Téléphone : numéro suisse/.test(inval.erreurs[0]) && /international/.test(inval.erreurs[0]) && JSON.stringify([tt.personnes.length, tt.contacts.length, tt.recherches.length]) === JSON.stringify(nbAvant) &&
+  /if \(!res\.ok\) return afficherErreurs\(res\.erreurs\);\s*flash = 'Contact créé/.test(srcEcrans));
+const h1 = M.creerPersonne(tt, { nom: 'Marc Double', telephone: '000 000 00 41', role: 'acquereur', rappel: '2026-12-08' });
+const h2 = M.creerPersonne(tt, { nom: ' marc  DOUBLE ', telephone: INTL('00 000 00 42'), role: 'proprietaire', rappel: '2026-12-08' });
+check('M2-45 deux homonymes aux coordonnées distinctes (local et international) : deux fiches, signalement, rien fusionné',
+  h1.ok && h2.ok && h1.personne.id !== h2.personne.id && /même nom/.test(h2.signalement || '') && M.rechercherContacts(tt, 'marc double').length === 2 && M.verifierRelations(tt).length === 0);
+// Intention de vente sur une fiche existante : même fiche, rôles, historique et rappels conservés ; jamais « En vente » sans mandat
+const iv = n2(); const nbi = iv.personnes.length, biensAvant = JSON.stringify(iv.biens), mandatsAvant = JSON.stringify(iv.mandats);
+const rapAvant = JSON.stringify(M.rappels(iv).map((x) => [x.contact.id, x.date])), histAvant = M.historique(iv, 'p1').length;
+const av = M.ajouterRole(iv, 'p1', 'vendeur'); const p1 = iv.index.personnes.p1;
+check('M2-46 acheteur qui devient vendeur : même fiche, rôles acheteur et propriétaire, étape acheteur gardée, « Vend son bien » sans « En vente »',
+  av.ok && iv.personnes.length === nbi && p1.roles.join() === 'acquereur,proprietaire' && p1.etape === 'Nouvelle demande' && /^Vend son bien — mise en vente à préparer/.test(p1.etapeVendeur) &&
+  JSON.stringify(iv.biens) === biensAvant && JSON.stringify(iv.mandats) === mandatsAvant && M.verifierRelations(iv).length === 0);
+check('M2-47 acheteur devenu vendeur : rappels inchangés (aucun rappel parasite), historique conservé + trace « Intention de vente »',
+  JSON.stringify(M.rappels(iv).map((x) => [x.contact.id, x.date])) === rapAvant && M.historique(iv, 'p1').length === histAvant + 1 && M.historique(iv, 'p1')[0].titre === 'Intention de vente' && M.pastilles(iv).aRappeler === M.pastilles(n2()).aRappeler);
+const est = M.creerPersonne(iv, { nom: 'Nina Estimation', telephone: '000 000 00 51', role: 'proprietaire', accord: true, rappel: '2026-12-09', prix: "800'000", surface: '100' });
+const nbi2 = iv.personnes.length, rapEst = JSON.stringify(M.rappelsOuverts(iv, est.personne.id).map((c) => [c.id, c.rappel])), rapTous = M.rappels(iv).length;
+const dv = M.declarerVente(iv, est.personne.id);
+check('M2-48 propriétaire déjà en estimation qui vend : même fiche, rôle unique, prix et surface gardés, rappel de suivi inchangé, pas de seconde fiche',
+  est.ok && dv.ok && iv.personnes.length === nbi2 && est.personne.roles.join() === 'proprietaire' && /^Vend son bien/.test(est.personne.etapeVendeur) && est.personne.estimation.prix === 800000 &&
+  JSON.stringify(M.rappelsOuverts(iv, est.personne.id).map((c) => [c.id, c.rappel])) === rapEst && M.rappels(iv).length === rapTous && M.historique(iv, est.personne.id).map((e) => e.titre).join() === 'Intention de vente,Création');
+check('M2-49 même transition par le bouton de la fiche (ajouterRole « vendeur » sur un propriétaire) ; seconde déclaration refusée ; vente engagée (En vente, Mandat signé) jamais modifiée',
+  (() => { const x = n2(); const e = M.creerPersonne(x, { nom: 'Omar Estim', telephone: '000 000 00 52', role: 'proprietaire', rappel: '2026-12-09' }); return M.ajouterRole(x, e.personne.id, 'vendeur').ok && /^Vend son bien/.test(e.personne.etapeVendeur); })() &&
+  !M.declarerVente(iv, est.personne.id).ok && !M.ajouterRole(iv, 'p1', 'vendeur').ok &&
+  !M.declarerVente(iv, 'p4').ok && iv.index.personnes.p4.etapeVendeur === 'En vente' && !M.declarerVente(iv, 'p3').ok && iv.index.personnes.p3.etapeVendeur === 'Mandat signé' && !M.declarerVente(iv, 'p2').ok && !M.declarerVente(iv, 'p7').ok);
+check('M2-50 fiche : gestes « Ajouter « Vend son bien » » (acheteur) et « Il vend son bien » (propriétaire en estimation), erreurs sans perte',
+  srcEcrans.includes('Ajouter « Vend son bien » à cette fiche') && srcEcrans.includes('Il vend son bien (intention de vente, sans publication)') && /querySelectorAll\('\[data-role\]'\)/.test(srcEcrans) && /\/\^Estimation\/\.test\(p\.etapeVendeur\)/.test(srcEcrans) && /erreurs-role/.test(srcEcrans) && !/En vente'/.test(srcModele.split('function declarerVente')[1].split('function noterIntentionVente')[0].replace(/'Vente déjà engagée[^;]*;/, '')));
 if (failed) { console.log(`${failed} échec(s) sur ${total}`); process.exit(1); }
 console.log(`${total}/${total} PASS`);
